@@ -72,7 +72,7 @@ class MainActivity : Activity() {
     'body *{visibility:hidden!important}' +
     'video.__cvsel{visibility:visible!important;position:fixed!important;top:0!important;left:0!important;' +
     'width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;' +
-    'z-index:2147483647!important;background:#000!important;object-fit:contain!important;transform:none!important}';
+    'z-index:2147483647!important;background:#000!important;object-fit:' + (window.__cvAjuste === 'contain' ? 'contain' : 'cover') + '!important;transform:none!important}';
   (document.head || document.documentElement).appendChild(css);
   var ultimo = -1, avances = 0, avisado = false, ticks = 0;
   setInterval(function(){
@@ -88,7 +88,10 @@ class MainActivity : Activity() {
       for (var j = 0; j < vids.length; j++) vids[j].classList.remove('__cvsel');
       mejor.classList.add('__cvsel');
       var p = mejor.parentElement;
-      while (p && p !== document.body) { p.style.transform = 'none'; p.style.filter = 'none'; p = p.parentElement; }
+      while (p && p !== document.body) {
+        p.style.transform = 'none'; p.style.filter = 'none'; p.style.contain = 'none';
+        p.style.willChange = 'auto'; p.style.perspective = 'none'; p = p.parentElement;
+      }
     }
     if (ticks % 4 === 2 && location.hostname.indexOf('youtube') >= 0) {
       var mp = document.getElementById('movie_player');
@@ -163,6 +166,11 @@ class MainActivity : Activity() {
     private var calidad: String
         get() = prefs.getString("calidad", "auto") ?: "auto"
         set(v) { prefs.edit().putString("calidad", v).apply() }
+
+    /** "cover" = llenar la pantalla (recorta bordes), "contain" = imagen completa con bordes negros. */
+    private var ajuste: String
+        get() = prefs.getString("ajuste", "cover") ?: "cover"
+        set(v) { prefs.edit().putString("ajuste", v).apply() }
 
     /** URL de la radio elegida, o vacío si la música está apagada. */
     private var urlRadio: String
@@ -331,6 +339,7 @@ class MainActivity : Activity() {
             "Cambiar de cámara cada: ${textoIntervalo(segundosRotacion)}",
             "Calidad del video: ${NOMBRES_CALIDAD[OPCIONES_CALIDAD.indexOf(calidad).coerceAtLeast(0)]}",
             "Música: $nombreRadio",
+            "Imagen: " + (if (ajuste == "contain") "completa, con bordes" else "llenar la pantalla"),
             "Actualizar lista de cámaras"
         )
         dialogo()
@@ -340,7 +349,8 @@ class MainActivity : Activity() {
                     0 -> elegirIntervalo()
                     1 -> elegirCalidad()
                     2 -> elegirRadio()
-                    3 -> actualizarListaRemota(avisar = true)
+                    3 -> elegirAjuste()
+                    4 -> actualizarListaRemota(avisar = true)
                 }
             }
             .setNegativeButton("Cerrar", null)
@@ -370,6 +380,21 @@ class MainActivity : Activity() {
                 d.dismiss()
                 mostrarAviso("Calidad: " + NOMBRES_CALIDAD[cual])
                 if (camaras.isNotEmpty() && activo.cam >= 0) mostrarCamara(activo.cam) // recarga con la nueva calidad
+            }
+            .setOnDismissListener { pantallaCompleta() }
+            .show()
+    }
+
+    private fun elegirAjuste() {
+        val nombres = arrayOf("Llenar la pantalla 16:9 (recorta un poco los bordes)", "Imagen completa (puede dejar bordes negros)")
+        val valores = arrayOf("cover", "contain")
+        dialogo()
+            .setTitle("Imagen")
+            .setSingleChoiceItems(nombres, valores.indexOf(ajuste).coerceAtLeast(0)) { d, cual ->
+                ajuste = valores[cual]
+                d.dismiss()
+                mostrarAviso("Imagen: " + nombres[cual])
+                if (camaras.isNotEmpty() && activo.cam >= 0) mostrarCamara(activo.cam)
             }
             .setOnDismissListener { pantallaCompleta() }
             .show()
@@ -588,7 +613,7 @@ class MainActivity : Activity() {
             web.webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
                     if (modoWeb && cam >= 0) {
-                        view.evaluateJavascript("window.__cvMute=$silenciado;window.__cvCalidad='$calidad';" + JS_PANTALLA_COMPLETA, null)
+                        view.evaluateJavascript("window.__cvMute=$silenciado;window.__cvCalidad='$calidad';window.__cvAjuste='$ajuste';" + JS_PANTALLA_COMPLETA, null)
                     }
                 }
             }
@@ -668,7 +693,7 @@ class MainActivity : Activity() {
         private fun cargarReproductor(llamada: String) {
             modoWeb = false
             web.settings.userAgentString = WebSettings.getDefaultUserAgent(this@MainActivity)
-            val config = "<script>window.CFG={mute:$silenciado,calidad:'$calidad'};</script>"
+            val config = "<script>window.CFG={mute:$silenciado,calidad:'$calidad',ajuste:'$ajuste'};</script>"
             val html = plantillaReproductor
                 .replace("<head>", "<head>$config")
                 .replace("</body>", "<script>$llamada;</script></body>")
