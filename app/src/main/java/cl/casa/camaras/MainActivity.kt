@@ -112,6 +112,7 @@ class MainActivity : Activity() {
 
         libVLC = LibVLC(this, arrayListOf("--rtsp-tcp", "--no-stats", "--no-sub-autodetect-file"))
         handler.postDelayed(vigilante, 10_000)
+        handler.postDelayed({ buscarActualizacion(manual = false) }, 8000)
     }
 
     override fun onStart() {
@@ -544,7 +545,71 @@ class MainActivity : Activity() {
                 if (activo && configurado()) conectar()
             }
             .setNegativeButton("Cancelar", null)
+            .setNeutralButton("Buscar actualización (tienes v1.${Actualizador.versionActual})") { _, _ -> buscarActualizacion(manual = true) }
             .show()
+    }
+
+    // ---------------------------------------------------------------- actualización en línea
+
+    private var descargando = false
+
+    private fun dialogo() = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+
+    private fun buscarActualizacion(manual: Boolean) {
+        if (descargando) return
+        if (manual) mostrarAviso("Buscando actualización…", 0)
+        thread {
+            val nueva = runCatching { Actualizador.buscar() }.getOrNull()
+            runOnUiThread {
+                when {
+                    nueva == null -> if (manual) mostrarAviso("No se pudo revisar si hay actualización", 5000)
+                    nueva.numero <= Actualizador.versionActual ->
+                        if (manual) mostrarAviso("Ya tienes la última versión (v1.${Actualizador.versionActual})", 5000)
+                    manual -> confirmarActualizacion(nueva)
+                    else -> mostrarAviso("Hay una versión nueva (v1.${nueva.numero}). Ajustes → Buscar actualización", 8000)
+                }
+            }
+        }
+    }
+
+    private fun confirmarActualizacion(v: Actualizador.Version) {
+        dialogo()
+            .setTitle("Actualización disponible")
+            .setMessage("Tienes la v1.${Actualizador.versionActual} y está disponible la v1.${v.numero}. ¿Descargarla e instalarla?")
+            .setPositiveButton("Actualizar") { _, _ -> descargarEInstalar(v) }
+            .setNegativeButton("Ahora no", null)
+            .show()
+    }
+
+    private fun descargarEInstalar(v: Actualizador.Version) {
+        if (!Actualizador.puedeInstalar(this)) {
+            dialogo()
+                .setTitle("Falta un permiso")
+                .setMessage("Android tiene que permitir que Cris Cámaras Casa instale actualizaciones. En la pantalla que se abrirá, activa el permiso, vuelve con Atrás y elige otra vez «Buscar actualización». Esto se hace una sola vez.")
+                .setPositiveButton("Abrir ajustes") { _, _ -> Actualizador.pedirPermiso(this) }
+                .setNegativeButton("Cancelar", null)
+                .show()
+            return
+        }
+        descargando = true
+        mostrarAviso("Descargando actualización… 0%", 0)
+        thread {
+            val archivo = runCatching {
+                Actualizador.descargar(this, v.urlApk) { p ->
+                    runOnUiThread { mostrarAviso("Descargando actualización… $p%", 0) }
+                }
+            }
+            runOnUiThread {
+                descargando = false
+                archivo.onSuccess {
+                    mostrarAviso("Descarga lista. Confirma la instalación.", 6000)
+                    runCatching { Actualizador.instalar(this, it) }
+                        .onFailure { mostrarAviso("No se pudo abrir el instalador", 5000) }
+                }.onFailure {
+                    mostrarAviso("No se pudo descargar la actualización", 5000)
+                }
+            }
+        }
     }
 
     // ---------------------------------------------------------------- utilidades
