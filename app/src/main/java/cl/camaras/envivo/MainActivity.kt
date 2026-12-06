@@ -47,6 +47,8 @@ class MainActivity : Activity() {
         private const val UA_ESCRITORIO =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
         private const val ESPERA_ARRANQUE_MS = 45_000L
+        /** Duración del fundido al cambiar de cámara (milisegundos). */
+        private const val DURACION_FUNDIDO = 450L
 
         private val OPCIONES_SEGUNDOS = intArrayOf(5, 10, 15, 20, 30, 60)
         private val OPCIONES_CALIDAD = arrayOf("auto", "1080", "720", "480")
@@ -238,6 +240,8 @@ window.__cvMute = $silencio;
         // Se detienen las cámaras (por ejemplo, al entrar a "Mi casa") para no gastar internet ni sonar de fondo.
         handler.removeCallbacks(rotar)
         cambioPendiente = false
+        transicion++
+        activo.web.animate().cancel()
         activo.detener()
         reserva.detener()
         super.onStop()
@@ -612,10 +616,14 @@ window.__cvMute = $silencio;
         handler.removeCallbacks(rotar) // el tiempo empieza a contar cuando la cámara ya se ve
         reserva.detener()
         activo.silenciado = urlRadio.isNotEmpty()
+        transicion++
+        activo.web.animate().cancel()
+        activo.web.alpha = 1f
+        reserva.web.alpha = 0f
         imgFondo.bringToFront()
         txtNombre.parent?.let { (it as View).bringToFront() }
         txtEstado.bringToFront()
-        imgFondo.visibility = View.VISIBLE
+        mostrarFondo()
         activo.cargar(i)
         actualizarRotulo()
         if (System.currentTimeMillis() > avisoHasta) mostrarEstado("Conectando…")
@@ -655,30 +663,67 @@ window.__cvMute = $silencio;
         reserva.cargar(sig)
     }
 
-    /** Pasa a primer plano la cámara precargada, que ya está transmitiendo. */
+    /** Cuenta los cambios, para que una transición vieja no toque una cámara nueva. */
+    private var transicion = 0
+
+    /** Pasa a primer plano la cámara precargada, con un fundido corto sobre la anterior. */
     private fun intercambiar() {
         cambioPendiente = false
         val viejo = activo
         activo = reserva
         reserva = viejo
-        activo.web.alpha = 1f
-        reserva.web.alpha = 0f
+        val miTransicion = ++transicion
+        viejo.silenciar(true)
+        activo.web.animate().cancel()
+        activo.web.alpha = 0f
         activo.web.bringToFront()
         txtNombre.parent?.let { (it as View).bringToFront() }
         txtEstado.bringToFront()
         activo.silenciar(urlRadio.isNotEmpty())
         imgFondo.visibility = View.GONE
-        reserva.detener()
         actualizarRotulo()
+        animarRotulo()
         if (System.currentTimeMillis() > avisoHasta) mostrarEstado(null)
         programarRotacion()
-        precargar()
+        activo.web.animate().alpha(1f).setDuration(DURACION_FUNDIDO).withEndAction {
+            // La cámara anterior se suelta recién cuando la nueva terminó de aparecer encima.
+            if (miTransicion != transicion || reserva !== viejo) return@withEndAction
+            viejo.web.alpha = 0f
+            viejo.detener()
+            precargar()
+        }.start()
+    }
+
+    /** El nombre de la cámara entra deslizándose un poco. */
+    private fun animarRotulo() {
+        val caja = txtNombre.parent as? View ?: return
+        caja.animate().cancel()
+        caja.alpha = 0f
+        caja.translationX = -dp(24f)
+        caja.animate().alpha(1f).translationX(0f).setStartDelay(150).setDuration(DURACION_FUNDIDO).start()
+    }
+
+    /** La pantalla de carga se desvanece en vez de desaparecer de golpe. */
+    private fun ocultarFondo() {
+        if (imgFondo.visibility != View.VISIBLE) return
+        imgFondo.animate().cancel()
+        imgFondo.animate().alpha(0f).setDuration(DURACION_FUNDIDO).withEndAction {
+            imgFondo.visibility = View.GONE
+            imgFondo.alpha = 1f
+        }.start()
+    }
+
+    private fun mostrarFondo() {
+        imgFondo.animate().cancel()
+        imgFondo.alpha = 1f
+        imgFondo.visibility = View.VISIBLE
     }
 
     private fun camaraLista(slot: Slot) {
         fallosSeguidos = 0
         if (slot === activo) {
-            imgFondo.visibility = View.GONE
+            ocultarFondo()
+            animarRotulo()
             if (System.currentTimeMillis() > avisoHasta) mostrarEstado(null)
             programarRotacion()
             precargar()
@@ -703,7 +748,7 @@ window.__cvMute = $silencio;
             handler.removeCallbacks(rotar)
             activo.detener()
             reserva.detener()
-            imgFondo.visibility = View.VISIBLE
+            mostrarFondo()
             avisoHasta = System.currentTimeMillis() + 60_000
             mostrarEstado("No se pudo conectar con ninguna cámara. Reintentando en 1 minuto…")
             handler.postDelayed({ mostrarCamara(reintento) }, 60_000L)
