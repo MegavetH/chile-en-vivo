@@ -36,8 +36,17 @@ object ListaCamaras {
         return idRegex.find(t)?.groupValues?.get(1)
     }
 
+    /**
+     * Corrige los errores más comunes al editar la lista a mano:
+     * comas faltantes entre cámaras, coma sobrante al final y comillas curvas.
+     */
+    fun reparar(json: String): String = json
+        .replace('“', '"').replace('”', '"')
+        .replace(Regex("""\}(\s*)\{"""), "},$1{")
+        .replace(Regex(""",(\s*)([\]}])"""), "$1$2")
+
     fun parsear(json: String): Lista {
-        val raiz = JSONObject(json)
+        val raiz = runCatching { JSONObject(json) }.getOrElse { JSONObject(reparar(json)) }
         val arr = raiz.optJSONArray("camaras") ?: JSONArray()
         val camaras = mutableListOf<Camara>()
         for (i in 0 until arr.length()) {
