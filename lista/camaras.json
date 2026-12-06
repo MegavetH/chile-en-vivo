@@ -4,7 +4,7 @@
     { "nombre": "Volcán Osorno · El cono", "region": "Región de Los Lagos",
       "youtube": ["ZnY8VXENFDc"] },
     { "nombre": "Reñaca", "region": "Viña del Mar · Región de Valparaíso",
-      "youtube_canal": "https://www.youtube.com/watch?v=rmyvNIPSYXE", "titulo": "Reñaca" },
+      "youtube": ["rmyvNIPSYXE"] },
     { "nombre": "Santiago · Skyline oriente", "region": "Región Metropolitana",
       "youtube_canal": "UCL9TwkqlJCYkgvVuZiV54-g" },
     { "nombre": "Mirador Pillán · Volcán Villarrica", "region": "Región de La Araucanía",
