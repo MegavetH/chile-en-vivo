@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; padding: 0; background: #000; width: 100%; height: 100%; overflow: hidden; }
+  #p, iframe { position: fixed; inset: 0; width: 100vw; height: 100vh; border: 0; }
+</style>
+</head>
+<body>
+<div id="p"></div>
+<script>
+  var player = null;
+  var pending = null;
+  var apiReady = false;
+
+  function report(fn, value) {
+    try { if (window.Android) { Android[fn](String(value)); } } catch (e) {}
+  }
+
+  function build(opts) {
+    if (player) { try { player.destroy(); } catch (e) {} player = null; }
+    var host = document.getElementById('p');
+    if (!host) { host = document.createElement('div'); host.id = 'p'; document.body.appendChild(host); }
+    var vars = {
+      autoplay: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3,
+      modestbranding: 1, rel: 0, playsinline: 1, origin: location.origin
+    };
+    var videoId = opts.video;
+    if (opts.channel) { videoId = 'live_stream'; vars.channel = opts.channel; }
+    player = new YT.Player('p', {
+      width: '100%', height: '100%', videoId: videoId, playerVars: vars,
+      events: {
+        onReady: function (e) { e.target.unMute(); e.target.setVolume(70); e.target.playVideo(); },
+        onStateChange: function (e) { report('onState', e.data); },
+        onError: function (e) { report('onError', e.data); }
+      }
+    });
+  }
+
+  function play(opts) {
+    if (apiReady) { build(opts); } else { pending = opts; }
+  }
+  function playVideo(id) { play({ video: id }); }
+  function playChannel(id) { play({ channel: id }); }
+
+  function onYouTubeIframeAPIReady() {
+    apiReady = true;
+    report('onApiReady', 1);
+    if (pending) { var o = pending; pending = null; build(o); }
+  }
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>

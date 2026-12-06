@@ -1,0 +1,49 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+// En GitHub Actions se conoce el repositorio, y la app descarga la lista de cámaras desde ahí.
+val repo = System.getenv("GITHUB_REPOSITORY") ?: ""
+val urlLista = if (repo.isNotEmpty()) "https://raw.githubusercontent.com/$repo/main/lista/camaras.json" else ""
+val numeroVersion = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+
+android {
+    namespace = "cl.camaras.envivo"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "cl.camaras.envivo"
+        minSdk = 21
+        targetSdk = 34
+        versionCode = numeroVersion
+        versionName = "1.$numeroVersion"
+        buildConfigField("String", "URL_LISTA", "\"$urlLista\"")
+    }
+
+    signingConfigs {
+        create("personal") {
+            storeFile = rootProject.file("firma/personal.jks")
+            storePassword = "chileenvivo"
+            keyAlias = "chileenvivo"
+            keyPassword = "chileenvivo"
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("personal")
+        }
+    }
+
+    buildFeatures { buildConfig = true }
+
+    sourceSets["main"].assets.srcDirs("src/main/assets", "../lista")
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+}

@@ -1,0 +1,75 @@
+{
+  "_ayuda": "Lista de cámaras. Cada cámara lleva 'nombre', 'region' y UNA fuente: 'youtube' (ID o enlace de un video en vivo; puede ser una lista de varios, se prueban en orden), 'youtube_canal' (ID de canal UC..., muestra lo que esté en vivo en ese canal) o 'web' (página con un reproductor de video). Las cámaras que no cargan se saltan solas.",
+  "camaras": [
+    {
+      "nombre": "La Serena · Faro Monumental",
+      "region": "Región de Coquimbo",
+      "web": "https://www.skylinewebcams.com/webcam/chile/coquimbo/la-serena/la-serena.html"
+    },
+    {
+      "nombre": "Santiago · Skyline oriente",
+      "region": "Región Metropolitana",
+      "youtube_canal": "UCL9TwkqlJCYkgvVuZiV54-g"
+    },
+    {
+      "nombre": "Valparaíso · Vista panorámica",
+      "region": "Región de Valparaíso",
+      "web": "https://www.skylinewebcams.com/webcam/chile/valparaiso/valparaiso/panorama.html"
+    },
+    {
+      "nombre": "Torres del Paine · Río Serrano",
+      "region": "Región de Magallanes",
+      "web": "https://www.skylinewebcams.com/webcam/chile/magallanes-region/torres-del-paine/patagonia.html"
+    },
+    {
+      "nombre": "Santiago · Ñuñoa y la cordillera",
+      "region": "Región Metropolitana",
+      "youtube": ["E9FK3QGdpqE", "rBHhsZHAoCQ", "TyfO9jmC3BA"]
+    },
+    {
+      "nombre": "Viña del Mar · Playa Acapulco",
+      "region": "Región de Valparaíso",
+      "web": "https://www.skylinewebcams.com/webcam/chile/valparaiso/vina-del-mar/playa-acapulco.html"
+    },
+    {
+      "nombre": "Puerto Aysén · Cerro Cordón",
+      "region": "Región de Aysén",
+      "youtube": ["aA543eknXL4"]
+    },
+    {
+      "nombre": "Farellones · Centros de ski",
+      "region": "Región Metropolitana",
+      "youtube": ["mdkUqZzV5i0"]
+    },
+    {
+      "nombre": "Rapa Nui · Moáis",
+      "region": "Isla de Pascua",
+      "web": "https://www.skylinewebcams.com/webcam/chile/valparaiso/easter-island/easter-island.html"
+    },
+    {
+      "nombre": "Valparaíso · El puerto",
+      "region": "Región de Valparaíso",
+      "youtube": ["XN3VvuEJWVA"]
+    },
+    {
+      "nombre": "Punta Arenas · Estrecho de Magallanes",
+      "region": "Región de Magallanes",
+      "web": "https://www.skylinewebcams.com/webcam/chile/magallanes-region/punta-arenas/punta-arenas.html"
+    },
+    {
+      "nombre": "Santiago · Peñalolén, vista sur",
+      "region": "Región Metropolitana",
+      "youtube": ["2arQYhWGF4c"]
+    },
+    {
+      "nombre": "Algarrobo · Playa El Yachting",
+      "region": "Región de Valparaíso",
+      "web": "https://www.skylinewebcams.com/webcam/chile/valparaiso/algarrobo/algarrobo.html"
+    },
+    {
+      "nombre": "Santiago · Sanhattan y Costanera Center",
+      "region": "Región Metropolitana",
+      "youtube": ["UpHOS_enhjI", "Y7m3rAzL5vs"]
+    }
+  ]
+}
