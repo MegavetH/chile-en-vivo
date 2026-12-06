@@ -1,6 +1,8 @@
 {
   "_ayuda": "Cada cámara lleva 'nombre', 'region' y una fuente: 'youtube' (ID o enlace; puede ser una lista, se prueban en orden), 'youtube_canal' + 'titulo' (busca en ese canal la transmisión EN VIVO cuyo título contiene esa palabra), solo 'youtube_canal' (lo que el canal tenga en vivo) o 'web' (página con un reproductor, por ejemplo IPCamLive). Si YouTube bloquea el reproductor, la app abre la página de YouTube como plan B. Las que no cargan se saltan solas. 'radios' es la lista de música del menú.",
   "camaras": [
+    { "nombre": "Santiago · Canal San Carlos", "region": "Región Metropolitana",
+      "youtube": ["oONo9xFerDo"] },
     { "nombre": "Volcán Osorno · El Cono", "region": "Región de Los Lagos",
       "youtube": ["ZnY8VXENFDc"] },
     { "nombre": "Viña del Mar · Playa Acapulpo", "region": "Región de Valparaiso",
