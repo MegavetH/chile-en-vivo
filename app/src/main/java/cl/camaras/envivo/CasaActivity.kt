@@ -462,10 +462,10 @@ class CasaActivity : Activity() {
 
     /** Un recuadro con video de una cámara, su nombre y su estado. */
     private inner class Visor(val camara: Int, val alta: Boolean, tamanoTexto: Float) {
-        val marco = FrameLayout(this@MainActivity)
-        val video = VLCVideoLayout(this@MainActivity)
-        val etiqueta = TextView(this@MainActivity)
-        val estado = TextView(this@MainActivity)
+        val marco = FrameLayout(this@CasaActivity)
+        val video = VLCVideoLayout(this@CasaActivity)
+        val etiqueta = TextView(this@CasaActivity)
+        val estado = TextView(this@CasaActivity)
         private var player: MediaPlayer? = null
         private var vivo = false
         private var inicio = 0L
