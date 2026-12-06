@@ -3,8 +3,8 @@
   "camaras": [
     { "nombre": "Volcán Osorno · El Cono", "region": "Región de Los Lagos",
       "youtube": ["ZnY8VXENFDc"] },
-    { "nombre": "Viña del Mar - Playa Acapulco", "region": "Región de Valparaiso",
-      "youtube": ["NNOyZNuQ_NY'] },
+    { "nombre": "Viña del Mar · Playa Acapulpo", "region": "Región de Valparaiso",
+      "youtube": ["NNOyZNuQ_NY"] },
     { "nombre": "Linares - Centro", "region": "Región del Maule",
       "youtube": ["Bqk0gd8anmY"] },
     { "nombre": "Valle Nevado · Centros de Ski", "region": "Región Metropolitana",
