@@ -57,6 +57,10 @@ object ListaCamaras {
                 is String -> extraerIdYouTube(yt)?.let { fuentes += Fuente.VideoYouTube(it) }
             }
             if (canal.startsWith("UC") && titulo.isEmpty()) fuentes += Fuente.CanalYouTube(canal)
+            // Si en "youtube_canal" pusieron el código o enlace de un video, se usa como video.
+            if (!canal.startsWith("UC") && !canal.startsWith("@") && titulo.isEmpty()) {
+                extraerIdYouTube(canal)?.let { fuentes += Fuente.VideoYouTube(it) }
+            }
             o.optString("web").takeIf { it.startsWith("http") }?.let { fuentes += Fuente.Web(it) }
 
             if (fuentes.isNotEmpty()) {
