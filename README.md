@@ -18,7 +18,7 @@ Las versiones nuevas se instalan encima de la anterior con el mismo procedimient
 |---|---|
 | ▶ Derecha | Siguiente cámara |
 | ◀ Izquierda | Cámara anterior |
-| OK / Menú | Ajustes: cada cuánto cambia (5, 10, 15, 20, 30 o 60 segundos), calidad del video, música y actualizar la lista |
+| OK / Menú | Ajustes: ver la lista de cámaras y saltar a una, cada cuánto cambia (5, 10, 15, 20, 30 o 60 segundos), calidad del video, música y actualizar la lista |
 | Atrás | Salir |
 
 ## Agregar o quitar cámaras y radios

@@ -336,25 +336,34 @@ class MainActivity : Activity() {
 
     private fun abrirAjustes() {
         val nombreRadio = radios.firstOrNull { it.url == urlRadio }?.nombre ?: "Apagada"
-        val opciones = arrayOf(
-            "Cambiar de cámara cada: ${textoIntervalo(segundosRotacion)}",
-            "Calidad del video: ${NOMBRES_CALIDAD[OPCIONES_CALIDAD.indexOf(calidad).coerceAtLeast(0)]}",
-            "Música: $nombreRadio",
-            "Imagen: " + (if (ajuste == "contain") "completa, con bordes" else "llenar la pantalla"),
-            "Actualizar lista de cámaras",
-            "Buscar actualización de la app (tienes v1.${Actualizador.versionActual})"
+        val opciones = listOf<Pair<String, () -> Unit>>(
+            "Ver cámaras (${camaras.size})" to { elegirCamara() },
+            "Cambiar de cámara cada: ${textoIntervalo(segundosRotacion)}" to { elegirIntervalo() },
+            "Calidad del video: ${NOMBRES_CALIDAD[OPCIONES_CALIDAD.indexOf(calidad).coerceAtLeast(0)]}" to { elegirCalidad() },
+            "Música: $nombreRadio" to { elegirRadio() },
+            ("Imagen: " + (if (ajuste == "contain") "completa, con bordes" else "llenar la pantalla")) to { elegirAjuste() },
+            "Actualizar lista de cámaras" to { actualizarListaRemota(avisar = true) },
+            "Buscar actualización de la app (tienes v1.${Actualizador.versionActual})" to { buscarActualizacion(manual = true) }
         )
         dialogo()
             .setTitle("Chile en Vivo")
-            .setItems(opciones) { _, cual ->
-                when (cual) {
-                    0 -> elegirIntervalo()
-                    1 -> elegirCalidad()
-                    2 -> elegirRadio()
-                    3 -> elegirAjuste()
-                    4 -> actualizarListaRemota(avisar = true)
-                    5 -> buscarActualizacion(manual = true)
-                }
+            .setItems(opciones.map { it.first }.toTypedArray()) { _, cual -> opciones[cual].second() }
+            .setNegativeButton("Cerrar", null)
+            .setOnDismissListener { pantallaCompleta() }
+            .show()
+    }
+
+    /** Lista de todas las cámaras: al elegir una se muestra al tiro y la rotación sigue desde ahí. */
+    private fun elegirCamara() {
+        if (camaras.isEmpty()) { mostrarAviso("No hay cámaras en la lista"); return }
+        val nombres = camaras.map { c ->
+            if (c.region.isBlank()) c.nombre else c.nombre + "  ·  " + c.region
+        }.toTypedArray()
+        dialogo()
+            .setTitle("Cámaras")
+            .setSingleChoiceItems(nombres, activo.cam.coerceAtLeast(0)) { d, cual ->
+                d.dismiss()
+                if (cual != activo.cam) mostrarCamara(cual)
             }
             .setNegativeButton("Cerrar", null)
             .setOnDismissListener { pantallaCompleta() }
