@@ -112,7 +112,10 @@ class MainActivity : Activity() {
     }
 
     private val handler = Handler(Looper.getMainLooper())
-    private lateinit var web: WebView
+    private lateinit var raiz: FrameLayout
+    /** Dos reproductores: uno se ve y el otro precarga la siguiente cámara en silencio. */
+    private lateinit var activo: Slot
+    private lateinit var reserva: Slot
     private lateinit var txtNombre: TextView
     private lateinit var txtRegion: TextView
     private lateinit var txtEstado: TextView
@@ -120,18 +123,11 @@ class MainActivity : Activity() {
 
     private var camaras: List<Camara> = emptyList()
     private var radios: List<Radio> = RADIOS_POR_DEFECTO
-    private var indiceCamara = 0
-    private var indiceFuente = 0
-    private var generacion = 0
-    private var reproduciendo = false
     private var fallosSeguidos = 0
     private var avisoHasta = 0L
     private var radio: ExoPlayer? = null
-
-    /** Página de YouTube que se abre como plan B si el reproductor incrustado falla. */
-    private var paginaAlternativa: String? = null
-    private var probandoPagina = false
-    private var modoWeb = false
+    /** Ya se cumplió el tiempo, pero la siguiente cámara aún no está lista: se cambia apenas lo esté. */
+    private var cambioPendiente = false
 
     private val plantillaReproductor by lazy {
         assets.open("player.html").bufferedReader().use { it.readText() }
@@ -162,8 +158,7 @@ class MainActivity : Activity() {
         if (camaras.isEmpty()) {
             mostrarEstado("No hay cámaras en la lista")
         } else {
-            indiceCamara = prefs.getInt("ultima", 0).coerceIn(0, camaras.size - 1)
-            mostrarCamara()
+            mostrarCamara(prefs.getInt("ultima", 0).coerceIn(0, camaras.size - 1))
         }
         actualizarListaRemota()
     }
@@ -181,18 +176,18 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         pantallaCompleta()
-        web.onResume()
+        activo.web.onResume(); reserva.web.onResume()
     }
 
     override fun onPause() {
-        web.onPause()
+        activo.web.onPause(); reserva.web.onPause()
         super.onPause()
     }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         detenerRadio()
-        web.destroy()
+        activo.web.destroy(); reserva.web.destroy()
         super.onDestroy()
     }
 
@@ -202,26 +197,12 @@ class MainActivity : Activity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun construirInterfaz() {
-        val raiz = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-
-        web = WebView(this).apply {
-            setBackgroundColor(Color.BLACK)
-            isFocusable = false
-            isFocusableInTouchMode = false
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.mediaPlaybackRequiresUserGesture = false
-            addJavascriptInterface(Puente(), "Android")
-            webChromeClient = WebChromeClient()
-            webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView, url: String) {
-                    if (modoWeb) {
-                        view.evaluateJavascript("window.__cvMute=${urlRadio.isNotEmpty()};" + JS_PANTALLA_COMPLETA, null)
-                    }
-                }
-            }
-        }
-        raiz.addView(web, FrameLayout.LayoutParams(-1, -1))
+        raiz = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        reserva = Slot()
+        activo = Slot()
+        reserva.web.alpha = 0f
+        raiz.addView(reserva.web, FrameLayout.LayoutParams(-1, -1))
+        raiz.addView(activo.web, FrameLayout.LayoutParams(-1, -1))
 
         val caja = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -294,7 +275,7 @@ class MainActivity : Activity() {
         handler.postDelayed(limpiarAviso, 7000)
     }
 
-    private val limpiarAviso = Runnable { mostrarEstado(if (reproduciendo) null else "Conectando…") }
+    private val limpiarAviso = Runnable { mostrarEstado(if (activo.listo) null else "Conectando…") }
 
     // ---------------------------------------------------------------- control remoto
 
@@ -360,7 +341,7 @@ class MainActivity : Activity() {
                 calidad = OPCIONES_CALIDAD[cual]
                 d.dismiss()
                 mostrarAviso("Calidad: " + NOMBRES_CALIDAD[cual])
-                if (camaras.isNotEmpty()) cargarFuente() // recarga la cámara actual con la nueva calidad
+                if (camaras.isNotEmpty() && activo.cam >= 0) mostrarCamara(activo.cam) // recarga con la nueva calidad
             }
             .setOnDismissListener { pantallaCompleta() }
             .show()
@@ -425,36 +406,44 @@ class MainActivity : Activity() {
         radio = null
     }
 
+    /** Silencia la cámara visible (la de reserva siempre está en silencio). */
     private fun silenciarCamaras(silencio: Boolean) {
-        web.evaluateJavascript(
-            "if (window.setMute) setMute($silencio); window.__cvMute=$silencio;" +
-                "document.querySelectorAll('video').forEach(function(v){v.muted=$silencio;});", null
-        )
+        activo.silenciar(silencio)
     }
 
     // ---------------------------------------------------------------- reproducción
 
+    private fun siguiente(i: Int) = (i + 1) % camaras.size
+
     private fun siguienteCamara() {
         if (camaras.isEmpty()) return
-        indiceCamara = (indiceCamara + 1) % camaras.size
-        mostrarCamara()
+        val sig = siguiente(activo.cam.coerceAtLeast(0))
+        if (reserva.listo && reserva.cam == sig) intercambiar() else mostrarCamara(sig)
     }
 
     private fun camaraAnterior() {
         if (camaras.isEmpty()) return
-        indiceCamara = (indiceCamara - 1 + camaras.size) % camaras.size
-        mostrarCamara()
+        mostrarCamara((activo.cam - 1 + camaras.size) % camaras.size)
     }
 
-    private fun mostrarCamara() {
-        indiceFuente = 0
-        prefs.edit().putInt("ultima", indiceCamara).apply()
-        val cam = camaras[indiceCamara]
+    /** Muestra una cámara directamente (al abrir la app o al moverse con el control). */
+    private fun mostrarCamara(i: Int) {
+        if (camaras.isEmpty()) return
+        cambioPendiente = false
+        handler.removeCallbacks(rotar) // el tiempo empieza a contar cuando la cámara ya se ve
+        reserva.detener()
+        activo.silenciado = urlRadio.isNotEmpty()
+        activo.cargar(i)
+        actualizarRotulo()
+        if (System.currentTimeMillis() > avisoHasta) mostrarEstado("Conectando…")
+    }
+
+    private fun actualizarRotulo() {
+        val cam = camaras.getOrNull(activo.cam) ?: return
+        prefs.edit().putInt("ultima", activo.cam).apply()
         txtNombre.text = cam.nombre
         txtRegion.text = cam.region
         txtRegion.visibility = if (cam.region.isBlank()) View.GONE else View.VISIBLE
-        handler.removeCallbacks(rotar) // el tiempo empieza a contar cuando la cámara ya se ve
-        cargarFuente()
     }
 
     private fun programarRotacion() {
@@ -462,113 +451,229 @@ class MainActivity : Activity() {
         handler.postDelayed(rotar, segundosRotacion * 1000L)
     }
 
-    private val rotar = Runnable { siguienteCamara() }
-
-    private fun cargarFuente() {
-        val cam = camaras[indiceCamara]
-        val fuente = cam.fuentes[indiceFuente.coerceIn(0, cam.fuentes.size - 1)]
-        reproduciendo = false
-        probandoPagina = false
-        paginaAlternativa = null
-        val gen = ++generacion
-        if (System.currentTimeMillis() > avisoHasta) mostrarEstado("Conectando…")
-
-        when (fuente) {
-            is Fuente.VideoYouTube -> {
-                paginaAlternativa = "https://m.youtube.com/watch?v=" + fuente.id
-                cargarReproductor("playVideo('${fuente.id}')")
-            }
-            is Fuente.CanalYouTube -> {
-                paginaAlternativa = "https://m.youtube.com/channel/" + fuente.id + "/live"
-                cargarReproductor("playChannel('${fuente.id}')")
-            }
-            is Fuente.BusquedaCanal -> thread {
-                val id = BuscadorEnVivo.buscar(fuente.canal, fuente.palabra)
-                handler.post {
-                    if (gen != generacion) return@post
-                    if (id != null) {
-                        paginaAlternativa = "https://m.youtube.com/watch?v=" + id
-                        cargarReproductor("playVideo('$id')")
-                    } else {
-                        fuenteFallida("no está transmitiendo ahora")
-                    }
-                }
-            }
-            is Fuente.Web -> cargarWeb(fuente.url)
+    private val rotar = Runnable {
+        if (camaras.size < 2) return@Runnable
+        if (reserva.listo) {
+            intercambiar()
+        } else {
+            // La siguiente todavía no está lista: seguimos mostrando la actual y cambiamos apenas lo esté.
+            cambioPendiente = true
+            if (reserva.cam < 0) precargar()
+            programarRotacion() // por si ninguna otra responde: se vuelve a intentar en el próximo ciclo
         }
-        vigilar(gen)
     }
 
-    /** Si en un rato no empieza a reproducirse, probamos el plan B, la siguiente fuente o la siguiente cámara. */
-    private fun vigilar(gen: Int) {
-        handler.postDelayed({
-            if (gen == generacion && !reproduciendo) fuenteFallida("no respondió a tiempo")
-        }, ESPERA_ARRANQUE_MS)
+    /** Empieza a cargar, oculta y en silencio, la cámara que viene después de la visible. */
+    private fun precargar(desde: Int = activo.cam) {
+        if (camaras.size < 2 || desde < 0) return
+        val sig = siguiente(desde)
+        if (sig == activo.cam) { reserva.detener(); return } // dimos la vuelta completa
+        reserva.silenciado = true
+        reserva.cargar(sig)
     }
 
-    private fun cargarWeb(url: String) {
-        modoWeb = true
-        web.loadUrl(url)
+    /** Pasa a primer plano la cámara precargada, que ya está transmitiendo. */
+    private fun intercambiar() {
+        cambioPendiente = false
+        val viejo = activo
+        activo = reserva
+        reserva = viejo
+        activo.web.alpha = 1f
+        reserva.web.alpha = 0f
+        activo.web.bringToFront()
+        txtNombre.parent?.let { (it as View).bringToFront() }
+        txtEstado.bringToFront()
+        activo.silenciar(urlRadio.isNotEmpty())
+        reserva.detener()
+        actualizarRotulo()
+        if (System.currentTimeMillis() > avisoHasta) mostrarEstado(null)
+        programarRotacion()
+        precargar()
     }
 
-    private fun cargarReproductor(llamada: String) {
-        modoWeb = false
-        val silencio = urlRadio.isNotEmpty()
-        val config = "<script>window.CFG={mute:$silencio,calidad:'$calidad'};</script>"
-        val html = plantillaReproductor
-            .replace("<head>", "<head>$config")
-            .replace("</body>", "<script>$llamada;</script></body>")
-        web.loadDataWithBaseURL(ORIGEN, html, "text/html", "utf-8", null)
+    private fun camaraLista(slot: Slot) {
+        fallosSeguidos = 0
+        if (slot === activo) {
+            if (System.currentTimeMillis() > avisoHasta) mostrarEstado(null)
+            programarRotacion()
+            precargar()
+        } else if (cambioPendiente) {
+            intercambiar()
+        }
     }
 
-    private fun fuenteFallida(motivo: String) {
-        val cam = camaras.getOrNull(indiceCamara) ?: return
-        val gen = ++generacion // invalida avisos pendientes de esta fuente
-
-        // Plan B: si el reproductor incrustado de YouTube no sirve, abrimos la página móvil de YouTube.
-        val alternativa = paginaAlternativa
-        if (!probandoPagina && alternativa != null) {
-            probandoPagina = true
-            reproduciendo = false
-            cargarWeb(alternativa)
-            vigilar(gen)
-            return
-        }
-        (cam.fuentes.getOrNull(indiceFuente) as? Fuente.BusquedaCanal)?.let {
-            BuscadorEnVivo.olvidar(it.canal, it.palabra)
-        }
-        if (indiceFuente + 1 < cam.fuentes.size) {
-            indiceFuente++
-            cargarFuente()
-            return
-        }
+    private fun camaraFallida(slot: Slot, motivo: String) {
+        val cam = camaras.getOrNull(slot.cam) ?: return
         mostrarAviso("Se saltó «${cam.nombre}»: $motivo")
+        if (slot === reserva) {
+            // Falló la que se estaba precargando: probamos con la que sigue, sin tocar la pantalla.
+            precargar(slot.cam)
+            return
+        }
         fallosSeguidos++
         if (fallosSeguidos >= camaras.size) {
             // Ninguna cámara responde: probablemente no hay internet. Esperamos y reintentamos.
             fallosSeguidos = 0
+            val reintento = siguiente(slot.cam)
             handler.removeCallbacks(rotar)
-            web.loadUrl("about:blank")
+            activo.detener()
+            reserva.detener()
             avisoHasta = System.currentTimeMillis() + 60_000
             mostrarEstado("No se pudo conectar con ninguna cámara. Reintentando en 1 minuto…")
-            handler.postDelayed({ siguienteCamara() }, 60_000L)
-        } else {
-            siguienteCamara()
+            handler.postDelayed({ mostrarCamara(reintento) }, 60_000L)
+            return
+        }
+        val sig = siguiente(slot.cam)
+        if (reserva.listo && reserva.cam == sig) intercambiar() else mostrarCamara(sig)
+    }
+
+    /** Un reproductor (WebView) con su propio estado. */
+    @SuppressLint("SetJavaScriptEnabled")
+    inner class Slot {
+        val web: WebView = WebView(this@MainActivity)
+        var cam = -1
+        var listo = false
+        var silenciado = true
+        private var fuente = 0
+        private var gen = 0
+        /** Página de YouTube que se abre como plan B si el reproductor incrustado falla. */
+        private var paginaAlternativa: String? = null
+        private var probandoPagina = false
+        private var modoWeb = false
+
+        init {
+            web.setBackgroundColor(Color.BLACK)
+            web.isFocusable = false
+            web.isFocusableInTouchMode = false
+            web.settings.javaScriptEnabled = true
+            web.settings.domStorageEnabled = true
+            web.settings.mediaPlaybackRequiresUserGesture = false
+            web.addJavascriptInterface(Puente(this), "Android")
+            web.webChromeClient = WebChromeClient()
+            web.webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    if (modoWeb && cam >= 0) {
+                        view.evaluateJavascript("window.__cvMute=$silenciado;" + JS_PANTALLA_COMPLETA, null)
+                    }
+                }
+            }
+        }
+
+        fun cargar(indice: Int) {
+            cam = indice
+            fuente = 0
+            cargarFuente()
+        }
+
+        fun detener() {
+            gen++
+            cam = -1
+            listo = false
+            modoWeb = false
+            web.loadUrl("about:blank")
+        }
+
+        fun silenciar(s: Boolean) {
+            silenciado = s
+            web.evaluateJavascript(
+                "if (window.setMute) setMute($s); window.__cvMute=$s;" +
+                    "document.querySelectorAll('video').forEach(function(v){v.muted=$s;});", null
+            )
+        }
+
+        private fun cargarFuente() {
+            val camara = camaras.getOrNull(cam) ?: return
+            val f = camara.fuentes[fuente.coerceIn(0, camara.fuentes.size - 1)]
+            listo = false
+            probandoPagina = false
+            paginaAlternativa = null
+            val g = ++gen
+
+            when (f) {
+                is Fuente.VideoYouTube -> {
+                    paginaAlternativa = "https://m.youtube.com/watch?v=" + f.id
+                    cargarReproductor("playVideo('${f.id}')")
+                }
+                is Fuente.CanalYouTube -> {
+                    paginaAlternativa = "https://m.youtube.com/channel/" + f.id + "/live"
+                    cargarReproductor("playChannel('${f.id}')")
+                }
+                is Fuente.BusquedaCanal -> thread {
+                    val id = BuscadorEnVivo.buscar(f.canal, f.palabra)
+                    handler.post {
+                        if (g != gen) return@post
+                        if (id != null) {
+                            paginaAlternativa = "https://m.youtube.com/watch?v=" + id
+                            cargarReproductor("playVideo('$id')")
+                        } else {
+                            fallo("no está transmitiendo ahora")
+                        }
+                    }
+                }
+                is Fuente.Web -> cargarWeb(f.url)
+            }
+            vigilar(g)
+        }
+
+        /** Si en un rato no empieza a reproducirse, probamos el plan B, la siguiente fuente o la siguiente cámara. */
+        private fun vigilar(g: Int) {
+            handler.postDelayed({
+                if (g == gen && !listo) fallo("no respondió a tiempo")
+            }, ESPERA_ARRANQUE_MS)
+        }
+
+        private fun cargarWeb(url: String) {
+            modoWeb = true
+            web.loadUrl(url)
+        }
+
+        private fun cargarReproductor(llamada: String) {
+            modoWeb = false
+            val config = "<script>window.CFG={mute:$silenciado,calidad:'$calidad'};</script>"
+            val html = plantillaReproductor
+                .replace("<head>", "<head>$config")
+                .replace("</body>", "<script>$llamada;</script></body>")
+            web.loadDataWithBaseURL(ORIGEN, html, "text/html", "utf-8", null)
+        }
+
+        fun fallo(motivo: String) {
+            val camara = camaras.getOrNull(cam) ?: return
+            val g = ++gen // invalida avisos pendientes de esta fuente
+            listo = false
+
+            // Plan B: si el reproductor incrustado de YouTube no sirve, abrimos la página móvil de YouTube.
+            val alternativa = paginaAlternativa
+            if (!probandoPagina && alternativa != null) {
+                probandoPagina = true
+                cargarWeb(alternativa)
+                vigilar(g)
+                return
+            }
+            (camara.fuentes.getOrNull(fuente) as? Fuente.BusquedaCanal)?.let {
+                BuscadorEnVivo.olvidar(it.canal, it.palabra)
+            }
+            if (fuente + 1 < camara.fuentes.size) {
+                fuente++
+                cargarFuente()
+                return
+            }
+            camaraFallida(this, motivo)
+        }
+
+        fun empezo() {
+            if (listo || cam < 0) return
+            listo = true
+            camaraLista(this)
         }
     }
 
-    private inner class Puente {
+    private inner class Puente(private val slot: Slot) {
         @JavascriptInterface
         fun onState(estado: String) {
             handler.post {
                 when (estado) {
-                    "1" -> { // reproduciendo
-                        if (!reproduciendo) programarRotacion()
-                        reproduciendo = true
-                        fallosSeguidos = 0
-                        if (System.currentTimeMillis() > avisoHasta) mostrarEstado(null)
-                    }
-                    "0" -> fuenteFallida("la transmisión terminó")
+                    "1" -> slot.empezo()
+                    "0" -> if (slot.cam >= 0) slot.fallo("la transmisión terminó")
                 }
             }
         }
@@ -583,7 +688,7 @@ class MainActivity : Activity() {
                 "152", "153" -> "YouTube bloqueó el reproductor"
                 else -> "error $codigo de YouTube"
             }
-            handler.post { if (!reproduciendo) fuenteFallida(motivo) }
+            handler.post { if (!slot.listo && slot.cam >= 0) slot.fallo(motivo) }
         }
     }
 
@@ -626,12 +731,18 @@ class MainActivity : Activity() {
                 } else {
                     prefs.edit().putString("lista_remota", texto).apply()
                     val estabaVacia = camaras.isEmpty()
-                    val nombreActual = camaras.getOrNull(indiceCamara)?.nombre
+                    val nombreActual = camaras.getOrNull(activo.cam)?.nombre
                     aplicarLista(nueva)
-                    indiceCamara = nueva.camaras.indexOfFirst { it.nombre == nombreActual }.takeIf { it >= 0 } ?: 0
-                    indiceFuente = 0
+                    val nuevoIndice = nueva.camaras.indexOfFirst { it.nombre == nombreActual }
                     if (avisar) mostrarAviso("Lista actualizada: ${nueva.camaras.size} cámaras")
-                    if (estabaVacia) mostrarCamara()
+                    if (estabaVacia || nuevoIndice < 0) {
+                        mostrarCamara(0)
+                    } else {
+                        // La cámara visible sigue igual; solo se corrige su posición y se rehace la precarga.
+                        activo.cam = nuevoIndice
+                        reserva.detener()
+                        if (activo.listo) precargar()
+                    }
                 }
             }
         }
