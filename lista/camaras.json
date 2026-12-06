@@ -3,6 +3,8 @@
   "camaras": [
     { "nombre": "Santiago · Canal San Carlos", "region": "Región Metropolitana",
       "youtube": ["oONo9xFerDo"] },
+    { "nombre": "San Antonio · Ramón Barros Luco", "region": "Región de Valparaiso",
+      "youtube": ["lNiNKqLAgkw"] },
     { "nombre": "Volcán Osorno · El Cono", "region": "Región de Los Lagos",
       "youtube": ["ZnY8VXENFDc"] },
     { "nombre": "Viña del Mar · Playa Acapulpo", "region": "Región de Valparaiso",
