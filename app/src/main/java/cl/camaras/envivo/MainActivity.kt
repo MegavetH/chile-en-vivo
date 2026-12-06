@@ -20,6 +20,9 @@ import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.ScriptHandler
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -135,6 +138,25 @@ class MainActivity : Activity() {
     ultimo = mejor.currentTime;
     if (avances >= 2 && !avisado) { avisado = true; avisar('onState', 1); }
   }, 1500);
+})();
+"""
+
+        /**
+         * Se instala al comienzo de cada página (antes de que el sitio corra su código):
+         * mientras window.__cvMute sea true, todo video o audio queda en silencio, aunque el sitio
+         * intente activar el sonido. Solo actúa en la página principal; el reproductor incrustado de
+         * YouTube se silencia con su propia opción.
+         */
+        fun jsSilencio(silencio: Boolean) = """
+window.__cvMute = $silencio;
+(function(){
+  if (window.top !== window || window.__cvMuteInst) return; window.__cvMuteInst = 1;
+  function callar(el) { if (window.__cvMute && el && (el.tagName === 'VIDEO' || el.tagName === 'AUDIO')) el.muted = true; }
+  ['play','playing','loadeddata','volumechange'].forEach(function(ev){
+    document.addEventListener(ev, function(e){ callar(e.target); }, true);
+  });
+  var original = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function(){ callar(this); return original.apply(this, arguments); };
 })();
 """
 
@@ -686,6 +708,16 @@ class MainActivity : Activity() {
         private var paginaAlternativa: String? = null
         private var probandoPagina = false
         private var modoWeb = false
+        private var scriptSilencio: ScriptHandler? = null
+
+        /** Deja instalado el silencio (o sonido) para las próximas páginas que cargue este reproductor. */
+        private fun prepararSilencio() {
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+            runCatching {
+                scriptSilencio?.remove()
+                scriptSilencio = WebViewCompat.addDocumentStartJavaScript(web, jsSilencio(silenciado), setOf("*"))
+            }
+        }
 
         init {
             web.setBackgroundColor(Color.BLACK)
@@ -721,6 +753,7 @@ class MainActivity : Activity() {
 
         fun silenciar(s: Boolean) {
             silenciado = s
+            prepararSilencio()
             web.evaluateJavascript(
                 "if (window.setMute) setMute($s); window.__cvMute=$s;" +
                     "document.querySelectorAll('video').forEach(function(v){v.muted=$s;});", null
@@ -770,6 +803,7 @@ class MainActivity : Activity() {
 
         private fun cargarWeb(url: String) {
             modoWeb = true
+            prepararSilencio()
             // En la página de YouTube nos presentamos como computador, para que no elija la calidad de celular.
             web.settings.userAgentString =
                 if (url.contains("youtube.com/")) UA_ESCRITORIO else WebSettings.getDefaultUserAgent(this@MainActivity)
@@ -778,6 +812,7 @@ class MainActivity : Activity() {
 
         private fun cargarReproductor(llamada: String) {
             modoWeb = false
+            prepararSilencio()
             web.settings.userAgentString = WebSettings.getDefaultUserAgent(this@MainActivity)
             val config = "<script>window.CFG={mute:$silenciado,calidad:'$calidad',ajuste:'$ajuste'};</script>"
             val html = plantillaReproductor

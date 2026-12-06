@@ -51,6 +51,7 @@
       modestbranding: 1, rel: 0, playsinline: 1, origin: location.origin
     };
     if (cfg().calidad !== 'auto') { vars.vq = calidadYT(); }
+    if (cfg().mute) { vars.mute = 1; }
     var videoId = opts.video;
     if (opts.channel) { videoId = 'live_stream'; vars.channel = opts.channel; }
     player = new YT.Player('p', {
