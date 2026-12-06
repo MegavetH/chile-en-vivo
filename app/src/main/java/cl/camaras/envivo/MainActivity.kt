@@ -20,6 +20,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.OptIn
@@ -117,6 +118,8 @@ class MainActivity : Activity() {
     private lateinit var activo: Slot
     private lateinit var reserva: Slot
     private lateinit var txtNombre: TextView
+    /** Pantalla de carga (paisaje con "Cris") mientras la primera cámara se conecta. */
+    private lateinit var imgFondo: ImageView
     private lateinit var txtRegion: TextView
     private lateinit var txtEstado: TextView
     private val prefs by lazy { getSharedPreferences("ajustes", Context.MODE_PRIVATE) }
@@ -203,6 +206,11 @@ class MainActivity : Activity() {
         reserva.web.alpha = 0f
         raiz.addView(reserva.web, FrameLayout.LayoutParams(-1, -1))
         raiz.addView(activo.web, FrameLayout.LayoutParams(-1, -1))
+        imgFondo = ImageView(this).apply {
+            setImageResource(R.drawable.fondo)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+        }
+        raiz.addView(imgFondo, FrameLayout.LayoutParams(-1, -1))
 
         val caja = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -433,6 +441,10 @@ class MainActivity : Activity() {
         handler.removeCallbacks(rotar) // el tiempo empieza a contar cuando la cámara ya se ve
         reserva.detener()
         activo.silenciado = urlRadio.isNotEmpty()
+        imgFondo.bringToFront()
+        txtNombre.parent?.let { (it as View).bringToFront() }
+        txtEstado.bringToFront()
+        imgFondo.visibility = View.VISIBLE
         activo.cargar(i)
         actualizarRotulo()
         if (System.currentTimeMillis() > avisoHasta) mostrarEstado("Conectando…")
@@ -484,6 +496,7 @@ class MainActivity : Activity() {
         txtNombre.parent?.let { (it as View).bringToFront() }
         txtEstado.bringToFront()
         activo.silenciar(urlRadio.isNotEmpty())
+        imgFondo.visibility = View.GONE
         reserva.detener()
         actualizarRotulo()
         if (System.currentTimeMillis() > avisoHasta) mostrarEstado(null)
@@ -494,6 +507,7 @@ class MainActivity : Activity() {
     private fun camaraLista(slot: Slot) {
         fallosSeguidos = 0
         if (slot === activo) {
+            imgFondo.visibility = View.GONE
             if (System.currentTimeMillis() > avisoHasta) mostrarEstado(null)
             programarRotacion()
             precargar()
@@ -518,6 +532,7 @@ class MainActivity : Activity() {
             handler.removeCallbacks(rotar)
             activo.detener()
             reserva.detener()
+            imgFondo.visibility = View.VISIBLE
             avisoHasta = System.currentTimeMillis() + 60_000
             mostrarEstado("No se pudo conectar con ninguna cámara. Reintentando en 1 minuto…")
             handler.postDelayed({ mostrarCamara(reintento) }, 60_000L)
