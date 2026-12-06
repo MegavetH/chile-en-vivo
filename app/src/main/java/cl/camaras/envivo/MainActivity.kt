@@ -17,6 +17,7 @@ import android.view.View
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -40,6 +41,8 @@ class MainActivity : Activity() {
     companion object {
         /** Origen con el que se carga el reproductor de YouTube (YouTube exige un Referer válido). */
         private const val ORIGEN = "https://cl.camaras.envivo/"
+        private const val UA_ESCRITORIO =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
         private const val ESPERA_ARRANQUE_MS = 30_000L
 
         private val OPCIONES_SEGUNDOS = intArrayOf(30, 60, 120, 180, 300, 600, 900, 1800, 3600)
@@ -86,6 +89,23 @@ class MainActivity : Activity() {
       mejor.classList.add('__cvsel');
       var p = mejor.parentElement;
       while (p && p !== document.body) { p.style.transform = 'none'; p.style.filter = 'none'; p = p.parentElement; }
+    }
+    if (ticks % 4 === 2 && location.hostname.indexOf('youtube') >= 0) {
+      var mp = document.getElementById('movie_player');
+      if (mp && mp.getAvailableQualityLevels) {
+        var niveles = mp.getAvailableQualityLevels() || [];
+        var orden = ['highres','hd2160','hd1440','hd1080','hd720','large','medium','small','tiny'];
+        var tope = {'auto':'highres','1080':'hd1080','720':'hd720','480':'large'}[window.__cvCalidad || 'auto'] || 'highres';
+        for (var o = orden.indexOf(tope); o < orden.length; o++) {
+          if (niveles.indexOf(orden[o]) >= 0) {
+            if (mp.getPlaybackQuality && mp.getPlaybackQuality() !== orden[o]) {
+              try { mp.setPlaybackQualityRange(orden[o], orden[o]); } catch(e) {}
+              try { mp.setPlaybackQuality(orden[o]); } catch(e) {}
+            }
+            break;
+          }
+        }
+      }
     }
     var mudo = !!window.__cvMute;
     if (mejor.muted !== mudo && !mejor.__cvForzado) mejor.muted = mudo;
@@ -568,7 +588,7 @@ class MainActivity : Activity() {
             web.webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
                     if (modoWeb && cam >= 0) {
-                        view.evaluateJavascript("window.__cvMute=$silenciado;" + JS_PANTALLA_COMPLETA, null)
+                        view.evaluateJavascript("window.__cvMute=$silenciado;window.__cvCalidad='$calidad';" + JS_PANTALLA_COMPLETA, null)
                     }
                 }
             }
@@ -606,11 +626,11 @@ class MainActivity : Activity() {
 
             when (f) {
                 is Fuente.VideoYouTube -> {
-                    paginaAlternativa = "https://m.youtube.com/watch?v=" + f.id
+                    paginaAlternativa = "https://www.youtube.com/watch?v=" + f.id
                     cargarReproductor("playVideo('${f.id}')")
                 }
                 is Fuente.CanalYouTube -> {
-                    paginaAlternativa = "https://m.youtube.com/channel/" + f.id + "/live"
+                    paginaAlternativa = "https://www.youtube.com/channel/" + f.id + "/live"
                     cargarReproductor("playChannel('${f.id}')")
                 }
                 is Fuente.BusquedaCanal -> thread {
@@ -618,7 +638,7 @@ class MainActivity : Activity() {
                     handler.post {
                         if (g != gen) return@post
                         if (id != null) {
-                            paginaAlternativa = "https://m.youtube.com/watch?v=" + id
+                            paginaAlternativa = "https://www.youtube.com/watch?v=" + id
                             cargarReproductor("playVideo('$id')")
                         } else {
                             fallo("no está transmitiendo ahora")
@@ -639,11 +659,15 @@ class MainActivity : Activity() {
 
         private fun cargarWeb(url: String) {
             modoWeb = true
+            // En la página de YouTube nos presentamos como computador, para que no elija la calidad de celular.
+            web.settings.userAgentString =
+                if (url.contains("youtube.com/")) UA_ESCRITORIO else WebSettings.getDefaultUserAgent(this@MainActivity)
             web.loadUrl(url)
         }
 
         private fun cargarReproductor(llamada: String) {
             modoWeb = false
+            web.settings.userAgentString = WebSettings.getDefaultUserAgent(this@MainActivity)
             val config = "<script>window.CFG={mute:$silenciado,calidad:'$calidad'};</script>"
             val html = plantillaReproductor
                 .replace("<head>", "<head>$config")
