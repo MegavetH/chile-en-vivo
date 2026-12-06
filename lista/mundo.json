@@ -3,6 +3,8 @@
   "camaras": [
     { "nombre": "Times Square", "region": "Nueva York · Estados Unidos",
       "youtube_canal": "@EarthCam", "titulo": "Times Square" },
+    { "nombre": "USA · Leavenwort", "region": "Washington",
+      "youtube": ["TmtVbezZaqg"] },
     { "nombre": "EarthCam en vivo", "region": "Cámaras de EarthCam por el mundo",
       "youtube_canal": "@EarthCam" }
   ]
