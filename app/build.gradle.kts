@@ -18,6 +18,8 @@ android {
         targetSdk = 34
         versionCode = numeroVersion
         versionName = "1.$numeroVersion"
+        // Casi todos los Android TV usan ARM; así la APK pesa la mitad.
+        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
         buildConfigField("String", "URL_LISTA", "\"$urlLista\"")
         buildConfigField("String", "REPO", "\"$repo\"")
     }
@@ -60,4 +62,5 @@ dependencies {
     implementation("androidx.annotation:annotation-experimental:1.4.1")
     implementation("androidx.core:core:1.13.1")
     implementation("androidx.webkit:webkit:1.11.0")
+    implementation("org.videolan.android:libvlc-all:3.5.1")
 }

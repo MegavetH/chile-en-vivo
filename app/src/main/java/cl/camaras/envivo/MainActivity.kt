@@ -235,7 +235,17 @@ window.__cvMute = $silencio;
 
     override fun onStop() {
         detenerRadio()
+        // Se detienen las cámaras (por ejemplo, al entrar a "Mi casa") para no gastar internet ni sonar de fondo.
+        handler.removeCallbacks(rotar)
+        cambioPendiente = false
+        activo.detener()
+        reserva.detener()
         super.onStop()
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        if (camaras.isNotEmpty()) mostrarCamara(prefs.getInt("ultima", 0).coerceIn(0, camaras.size - 1))
     }
 
     override fun onResume() {
@@ -353,13 +363,15 @@ window.__cvMute = $silencio;
         val propias = setOf(
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
-            KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN
         )
         if (event.keyCode !in propias) return super.dispatchKeyEvent(event)
         if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return true
         when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_NEXT -> siguienteCamara()
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> camaraAnterior()
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> abrirCasa()
             else -> abrirAjustes()
         }
         return true
@@ -370,6 +382,7 @@ window.__cvMute = $silencio;
     private fun abrirAjustes() {
         val nombreRadio = radios.firstOrNull { it.url == urlRadio }?.nombre ?: "Apagada"
         val opciones = listOf<Pair<String, () -> Unit>>(
+            "🏠 Mi casa (cámaras del NVR) · también con ▲ o ▼" to { abrirCasa() },
             "Ver cámaras (${camaras.size})" to { elegirCamara() },
             "Cambiar de cámara cada: ${textoIntervalo(segundosRotacion)}" to { elegirIntervalo() },
             "Calidad del video: ${NOMBRES_CALIDAD[OPCIONES_CALIDAD.indexOf(calidad).coerceAtLeast(0)]}" to { elegirCalidad() },
@@ -384,6 +397,11 @@ window.__cvMute = $silencio;
             .setNegativeButton("Cerrar", null)
             .setOnDismissListener { pantallaCompleta() }
             .show()
+    }
+
+    /** Cambia al modo "Mi casa"; con Atrás se vuelve a los paisajes. */
+    private fun abrirCasa() {
+        startActivity(android.content.Intent(this, CasaActivity::class.java))
     }
 
     /** Lista de todas las cámaras: al elegir una se muestra al tiro y la rotación sigue desde ahí. */
