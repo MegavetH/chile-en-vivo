@@ -3,6 +3,8 @@
   "camaras": [
     { "nombre": "Volcán Osorno · El cono", "region": "Región de Los Lagos",
       "youtube": ["ZnY8VXENFDc"] },
+    { "nombre": "Concepción · ConceCam", "region": "Región del Bio-Bio",
+      "youtube": ["RhdmP5017VM"] },
     { "nombre": "Reñaca", "region": "Viña del Mar · Región de Valparaíso",
       "youtube": ["rmyvNIPSYXE"] },
     { "nombre": "Santiago · Skyline oriente", "region": "Región Metropolitana",
