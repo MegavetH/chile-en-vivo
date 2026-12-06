@@ -1,0 +1,14 @@
+name: Revisar lista de cámaras
+
+on:
+  push:
+    paths: ["lista/**"]
+  workflow_dispatch:
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Revisar camaras.json
+        run: python3 .github/scripts/revisar_lista.py
