@@ -39,7 +39,7 @@ class MainActivity : Activity() {
     companion object {
         /** Origen con el que se carga el reproductor de YouTube (YouTube exige un Referer válido). */
         private const val ORIGEN = "https://cl.camaras.envivo/"
-        private const val ESPERA_ARRANQUE_MS = 35_000L
+        private const val ESPERA_ARRANQUE_MS = 30_000L
 
         private val OPCIONES_SEGUNDOS = intArrayOf(30, 60, 120, 180, 300, 600, 900, 1800, 3600)
         private val OPCIONES_CALIDAD = arrayOf("auto", "1080", "720", "480")
@@ -54,6 +54,54 @@ class MainActivity : Activity() {
             Radio("SomaFM Groove Salad (relajada)", "https://ice1.somafm.com/groovesalad-128-mp3"),
             Radio("SomaFM Drone Zone (ambiental)", "https://ice1.somafm.com/dronezone-128-mp3")
         )
+
+        /**
+         * Se inyecta en páginas web (y en la página móvil de YouTube como plan B): deja solo el video
+         * más grande a pantalla completa, le da play y avisa a la app cuando realmente avanza.
+         */
+        private const val JS_PANTALLA_COMPLETA = """
+(function(){
+  if (window.__cv) return; window.__cv = 1;
+  function avisar(fn, v) { try { Android[fn](String(v)); } catch(e) {} }
+  var css = document.createElement('style');
+  css.textContent = 'html,body{background:#000!important;overflow:hidden!important}' +
+    'body *{visibility:hidden!important}' +
+    'video.__cvsel{visibility:visible!important;position:fixed!important;top:0!important;left:0!important;' +
+    'width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;' +
+    'z-index:2147483647!important;background:#000!important;object-fit:contain!important;transform:none!important}';
+  (document.head || document.documentElement).appendChild(css);
+  var ultimo = -1, avances = 0, avisado = false, ticks = 0;
+  setInterval(function(){
+    ticks++;
+    var vids = document.querySelectorAll('video'), mejor = null, area = 0;
+    for (var i = 0; i < vids.length; i++) {
+      var v = vids[i];
+      var a = v.classList.contains('__cvsel') ? 1e12 : (v.videoWidth * v.videoHeight || v.clientWidth * v.clientHeight || 1);
+      if (a > area) { area = a; mejor = v; }
+    }
+    if (!mejor) return;
+    if (!mejor.classList.contains('__cvsel')) {
+      for (var j = 0; j < vids.length; j++) vids[j].classList.remove('__cvsel');
+      mejor.classList.add('__cvsel');
+      var p = mejor.parentElement;
+      while (p && p !== document.body) { p.style.transform = 'none'; p.style.filter = 'none'; p = p.parentElement; }
+    }
+    var mudo = !!window.__cvMute;
+    if (mejor.muted !== mudo && !mejor.__cvForzado) mejor.muted = mudo;
+    if (mejor.paused) {
+      if (ticks % 3 === 1) {
+        var bs = document.querySelectorAll('.ytp-large-play-button, .ytm-large-play-button, .player-control-play-pause-icon, .vjs-big-play-button, .play-button, [aria-label*="Play"], [aria-label*="Reproducir"]');
+        for (var b = 0; b < bs.length; b++) { try { bs[b].click(); } catch(e) {} }
+      }
+      var pr = mejor.play();
+      if (pr && pr.catch) pr.catch(function(){ mejor.__cvForzado = true; mejor.muted = true; mejor.play().catch(function(){}); });
+    }
+    if (!mejor.paused && mejor.currentTime !== ultimo) { avances++; }
+    ultimo = mejor.currentTime;
+    if (avances >= 2 && !avisado) { avisado = true; avisar('onState', 1); }
+  }, 1500);
+})();
+"""
 
         fun textoIntervalo(seg: Int): String = when {
             seg < 60 -> "$seg segundos"
@@ -79,6 +127,11 @@ class MainActivity : Activity() {
     private var fallosSeguidos = 0
     private var avisoHasta = 0L
     private var radio: ExoPlayer? = null
+
+    /** Página de YouTube que se abre como plan B si el reproductor incrustado falla. */
+    private var paginaAlternativa: String? = null
+    private var probandoPagina = false
+    private var modoWeb = false
 
     private val plantillaReproductor by lazy {
         assets.open("player.html").bufferedReader().use { it.readText() }
@@ -160,7 +213,13 @@ class MainActivity : Activity() {
             settings.mediaPlaybackRequiresUserGesture = false
             addJavascriptInterface(Puente(), "Android")
             webChromeClient = WebChromeClient()
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    if (modoWeb) {
+                        view.evaluateJavascript("window.__cvMute=${urlRadio.isNotEmpty()};" + JS_PANTALLA_COMPLETA, null)
+                    }
+                }
+            }
         }
         raiz.addView(web, FrameLayout.LayoutParams(-1, -1))
 
@@ -367,7 +426,10 @@ class MainActivity : Activity() {
     }
 
     private fun silenciarCamaras(silencio: Boolean) {
-        web.evaluateJavascript("if (window.setMute) setMute($silencio);", null)
+        web.evaluateJavascript(
+            "if (window.setMute) setMute($silencio); window.__cvMute=$silencio;" +
+                "document.querySelectorAll('video').forEach(function(v){v.muted=$silencio;});", null
+        )
     }
 
     // ---------------------------------------------------------------- reproducción
@@ -391,8 +453,8 @@ class MainActivity : Activity() {
         txtNombre.text = cam.nombre
         txtRegion.text = cam.region
         txtRegion.visibility = if (cam.region.isBlank()) View.GONE else View.VISIBLE
+        handler.removeCallbacks(rotar) // el tiempo empieza a contar cuando la cámara ya se ve
         cargarFuente()
-        programarRotacion()
     }
 
     private fun programarRotacion() {
@@ -406,29 +468,51 @@ class MainActivity : Activity() {
         val cam = camaras[indiceCamara]
         val fuente = cam.fuentes[indiceFuente.coerceIn(0, cam.fuentes.size - 1)]
         reproduciendo = false
+        probandoPagina = false
+        paginaAlternativa = null
         val gen = ++generacion
         if (System.currentTimeMillis() > avisoHasta) mostrarEstado("Conectando…")
 
         when (fuente) {
-            is Fuente.VideoYouTube -> cargarReproductor("playVideo('${fuente.id}')")
-            is Fuente.CanalYouTube -> cargarReproductor("playChannel('${fuente.id}')")
+            is Fuente.VideoYouTube -> {
+                paginaAlternativa = "https://m.youtube.com/watch?v=" + fuente.id
+                cargarReproductor("playVideo('${fuente.id}')")
+            }
+            is Fuente.CanalYouTube -> {
+                paginaAlternativa = "https://m.youtube.com/channel/" + fuente.id + "/live"
+                cargarReproductor("playChannel('${fuente.id}')")
+            }
             is Fuente.BusquedaCanal -> thread {
                 val id = BuscadorEnVivo.buscar(fuente.canal, fuente.palabra)
                 handler.post {
                     if (gen != generacion) return@post
-                    if (id != null) cargarReproductor("playVideo('$id')")
-                    else fuenteFallida("no está transmitiendo ahora")
+                    if (id != null) {
+                        paginaAlternativa = "https://m.youtube.com/watch?v=" + id
+                        cargarReproductor("playVideo('$id')")
+                    } else {
+                        fuenteFallida("no está transmitiendo ahora")
+                    }
                 }
             }
+            is Fuente.Web -> cargarWeb(fuente.url)
         }
+        vigilar(gen)
+    }
 
-        // Si en un rato no empieza a reproducirse, probamos la siguiente fuente o cámara.
+    /** Si en un rato no empieza a reproducirse, probamos el plan B, la siguiente fuente o la siguiente cámara. */
+    private fun vigilar(gen: Int) {
         handler.postDelayed({
             if (gen == generacion && !reproduciendo) fuenteFallida("no respondió a tiempo")
         }, ESPERA_ARRANQUE_MS)
     }
 
+    private fun cargarWeb(url: String) {
+        modoWeb = true
+        web.loadUrl(url)
+    }
+
     private fun cargarReproductor(llamada: String) {
+        modoWeb = false
         val silencio = urlRadio.isNotEmpty()
         val config = "<script>window.CFG={mute:$silencio,calidad:'$calidad'};</script>"
         val html = plantillaReproductor
@@ -439,7 +523,17 @@ class MainActivity : Activity() {
 
     private fun fuenteFallida(motivo: String) {
         val cam = camaras.getOrNull(indiceCamara) ?: return
-        generacion++ // invalida avisos pendientes de esta fuente
+        val gen = ++generacion // invalida avisos pendientes de esta fuente
+
+        // Plan B: si el reproductor incrustado de YouTube no sirve, abrimos la página móvil de YouTube.
+        val alternativa = paginaAlternativa
+        if (!probandoPagina && alternativa != null) {
+            probandoPagina = true
+            reproduciendo = false
+            cargarWeb(alternativa)
+            vigilar(gen)
+            return
+        }
         (cam.fuentes.getOrNull(indiceFuente) as? Fuente.BusquedaCanal)?.let {
             BuscadorEnVivo.olvidar(it.canal, it.palabra)
         }
@@ -469,6 +563,7 @@ class MainActivity : Activity() {
             handler.post {
                 when (estado) {
                     "1" -> { // reproduciendo
+                        if (!reproduciendo) programarRotacion()
                         reproduciendo = true
                         fallosSeguidos = 0
                         if (System.currentTimeMillis() > avisoHasta) mostrarEstado(null)

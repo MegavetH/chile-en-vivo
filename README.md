@@ -40,6 +40,8 @@ Cada cámara usa una de estas fuentes de YouTube:
   Es la forma más estable, porque sigue funcionando aunque el canal reinicie la transmisión y cambie el enlace.
   También acepta el nombre del canal con @ (por ejemplo `"@MarejadasUV"`).
 - `youtube_canal` solo: muestra lo que ese canal tenga en vivo.
+- `web`: una página con reproductor de video (por ejemplo IPCamLive); la app deja solo el video a pantalla completa.
+- Si YouTube bloquea el reproductor incrustado ("el dueño no permite…"), la app abre la página móvil de YouTube como plan B.
 - `"desactivada": true` oculta una cámara sin borrarla.
 
 Las cámaras que no cargan en ~35 segundos se saltan solas y la app muestra arriba el motivo.
