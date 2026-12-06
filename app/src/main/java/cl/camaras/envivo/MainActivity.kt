@@ -221,10 +221,11 @@ window.__cvMute = $silencio;
         pantallaCompleta()
 
         aplicarLista(cargarListaLocal())
+        aplicarMundo(cargarMundoLocal())
         if (camaras.isEmpty()) {
             mostrarEstado("No hay cámaras en la lista")
         } else {
-            mostrarCamara(prefs.getInt("ultima", 0).coerceIn(0, camaras.size - 1))
+            mostrarCamara(prefs.getInt(claveUltima, 0).coerceIn(0, camaras.size - 1))
         }
         actualizarListaRemota()
         handler.postDelayed({ buscarActualizacion(manual = false) }, 8000)
@@ -249,7 +250,7 @@ window.__cvMute = $silencio;
 
     override fun onRestart() {
         super.onRestart()
-        if (camaras.isNotEmpty()) mostrarCamara(prefs.getInt("ultima", 0).coerceIn(0, camaras.size - 1))
+        if (camaras.isNotEmpty()) mostrarCamara(prefs.getInt(claveUltima, 0).coerceIn(0, camaras.size - 1))
     }
 
     override fun onResume() {
@@ -375,7 +376,8 @@ window.__cvMute = $silencio;
         when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_NEXT -> siguienteCamara()
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> camaraAnterior()
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> abrirCasa()
+            KeyEvent.KEYCODE_DPAD_UP -> cambiarModo()
+            KeyEvent.KEYCODE_DPAD_DOWN -> abrirCasa()
             else -> abrirAjustes()
         }
         return true
@@ -386,7 +388,8 @@ window.__cvMute = $silencio;
     private fun abrirAjustes() {
         val nombreRadio = radios.firstOrNull { it.url == urlRadio }?.nombre ?: "Apagada"
         val opciones = listOf<Pair<String, () -> Unit>>(
-            "🏠 Mi casa (cámaras del NVR) · también con ▲ o ▼" to { abrirCasa() },
+            (if (mundo) "🇨🇱 Volver a cámaras de Chile · también con ▲" else "🌍 Cámaras del mundo (${camarasMundo.size}) · también con ▲") to { cambiarModo() },
+            "🏠 Mi casa (cámaras del NVR) · también con ▼" to { abrirCasa() },
             "Ver cámaras (${camaras.size})" to { elegirCamara() },
             "Cambiar de cámara cada: ${textoIntervalo(segundosRotacion)}" to { elegirIntervalo() },
             "Calidad del video: ${NOMBRES_CALIDAD[OPCIONES_CALIDAD.indexOf(calidad).coerceAtLeast(0)]}" to { elegirCalidad() },
@@ -631,7 +634,7 @@ window.__cvMute = $silencio;
 
     private fun actualizarRotulo() {
         val cam = camaras.getOrNull(activo.cam) ?: return
-        prefs.edit().putInt("ultima", activo.cam).apply()
+        prefs.edit().putInt(claveUltima, activo.cam).apply()
         txtNombre.text = cam.nombre
         txtRegion.text = cam.region
         txtRegion.visibility = if (cam.region.isBlank()) View.GONE else View.VISIBLE
@@ -948,9 +951,26 @@ window.__cvMute = $silencio;
 
     // ---------------------------------------------------------------- lista de cámaras
 
+    /** true = se están viendo las cámaras del mundo; false = las de Chile. */
+    private var mundo: Boolean
+        get() = prefs.getBoolean("mundo", false)
+        set(v) { prefs.edit().putBoolean("mundo", v).apply() }
+
+    private var camarasChile: List<Camara> = emptyList()
+    private var camarasMundo: List<Camara> = emptyList()
+
+    /** Cada lista recuerda en qué cámara quedó. */
+    private val claveUltima get() = if (mundo) "ultima_mundo" else "ultima"
+
     private fun aplicarLista(lista: Lista) {
-        camaras = lista.camaras
+        camarasChile = lista.camaras
         radios = lista.radios.ifEmpty { RADIOS_POR_DEFECTO }
+        if (!mundo) camaras = camarasChile
+    }
+
+    private fun aplicarMundo(lista: Lista) {
+        camarasMundo = lista.camaras
+        if (mundo) camaras = camarasMundo
     }
 
     private fun cargarListaLocal(): Lista {
@@ -963,9 +983,45 @@ window.__cvMute = $silencio;
         }.getOrDefault(Lista(emptyList(), RADIOS_POR_DEFECTO))
     }
 
-    /** Descarga la lista publicada en GitHub, para poder editarla sin reinstalar la app. */
+    private fun cargarMundoLocal(): Lista {
+        prefs.getString("lista_mundo_remota", null)?.let { cache ->
+            runCatching { ListaCamaras.parsear(cache) }.getOrNull()?.let { return it }
+        }
+        return runCatching {
+            ListaCamaras.parsear(assets.open("mundo.json").bufferedReader().use { it.readText() })
+        }.getOrDefault(Lista(emptyList(), emptyList()))
+    }
+
+    /** Pasa de las cámaras de Chile a las del mundo, o al revés. */
+    private fun cambiarModo() {
+        mundo = !mundo
+        camaras = if (mundo) camarasMundo else camarasChile
+        val titulo = if (mundo) "🌍 Cámaras del mundo" else "🇨🇱 Cámaras de Chile"
+        if (camaras.isEmpty()) {
+            handler.removeCallbacks(rotar)
+            cambioPendiente = false
+            transicion++
+            activo.detener()
+            reserva.detener()
+            mostrarFondo()
+            txtNombre.text = titulo
+            txtRegion.visibility = View.GONE
+            avisoHasta = 0
+            mostrarEstado("Esta lista todavía no tiene cámaras. Agrégalas en GitHub (lista/" +
+                (if (mundo) "mundo" else "camaras") + ".json)")
+            return
+        }
+        mostrarAviso("$titulo (${camaras.size})")
+        mostrarCamara(prefs.getInt(claveUltima, 0).coerceIn(0, camaras.size - 1))
+    }
+
+    /** Descarga las listas publicadas en GitHub, para poder editarlas sin reinstalar la app. */
     private fun actualizarListaRemota(avisar: Boolean = false) {
-        val url = BuildConfig.URL_LISTA
+        descargarLista(BuildConfig.URL_LISTA, "lista_remota", esMundo = false, avisar = avisar && !mundo)
+        descargarLista(BuildConfig.URL_MUNDO, "lista_mundo_remota", esMundo = true, avisar = avisar && mundo)
+    }
+
+    private fun descargarLista(url: String, clave: String, esMundo: Boolean, avisar: Boolean) {
         if (url.isBlank()) {
             if (avisar) mostrarAviso("Esta versión no tiene lista en línea")
             return
@@ -980,23 +1036,26 @@ window.__cvMute = $silencio;
             }.getOrNull()
             val nueva = texto?.let { runCatching { ListaCamaras.parsear(it) }.getOrNull() }
             handler.post {
-                if (nueva == null || nueva.camaras.isEmpty()) {
+                if (nueva == null || (!esMundo && nueva.camaras.isEmpty())) {
                     if (avisar) mostrarAviso("No se pudo descargar la lista")
+                    return@post
+                }
+                prefs.edit().putString(clave, texto).apply()
+                val visible = esMundo == mundo
+                val estabaVacia = camaras.isEmpty()
+                val nombreActual = camaras.getOrNull(activo.cam)?.nombre
+                if (esMundo) aplicarMundo(nueva) else aplicarLista(nueva)
+                if (!visible) return@post
+                if (avisar) mostrarAviso("Lista actualizada: ${nueva.camaras.size} cámaras")
+                if (camaras.isEmpty()) return@post
+                val nuevoIndice = camaras.indexOfFirst { it.nombre == nombreActual }
+                if (estabaVacia || nuevoIndice < 0) {
+                    mostrarCamara(0)
                 } else {
-                    prefs.edit().putString("lista_remota", texto).apply()
-                    val estabaVacia = camaras.isEmpty()
-                    val nombreActual = camaras.getOrNull(activo.cam)?.nombre
-                    aplicarLista(nueva)
-                    val nuevoIndice = nueva.camaras.indexOfFirst { it.nombre == nombreActual }
-                    if (avisar) mostrarAviso("Lista actualizada: ${nueva.camaras.size} cámaras")
-                    if (estabaVacia || nuevoIndice < 0) {
-                        mostrarCamara(0)
-                    } else {
-                        // La cámara visible sigue igual; solo se corrige su posición y se rehace la precarga.
-                        activo.cam = nuevoIndice
-                        reserva.detener()
-                        if (activo.listo) precargar()
-                    }
+                    // La cámara visible sigue igual; solo se corrige su posición y se rehace la precarga.
+                    activo.cam = nuevoIndice
+                    reserva.detener()
+                    if (activo.listo) precargar()
                 }
             }
         }

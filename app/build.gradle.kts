@@ -6,6 +6,7 @@ plugins {
 // En GitHub Actions se conoce el repositorio, y la app descarga la lista de cámaras desde ahí.
 val repo = System.getenv("GITHUB_REPOSITORY") ?: ""
 val urlLista = if (repo.isNotEmpty()) "https://raw.githubusercontent.com/$repo/main/lista/camaras.json" else ""
+val urlMundo = if (repo.isNotEmpty()) "https://raw.githubusercontent.com/$repo/main/lista/mundo.json" else ""
 val numeroVersion = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 
 android {
@@ -21,6 +22,7 @@ android {
         // Casi todos los Android TV usan ARM; así la APK pesa la mitad.
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
         buildConfigField("String", "URL_LISTA", "\"$urlLista\"")
+        buildConfigField("String", "URL_MUNDO", "\"$urlMundo\"")
         buildConfigField("String", "REPO", "\"$repo\"")
     }
 
