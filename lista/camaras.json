@@ -3,6 +3,8 @@
   "camaras": [
     { "nombre": "Volcán Osorno · El cono", "region": "Región de Los Lagos",
       "youtube": ["ZnY8VXENFDc"] },
+    { "nombre": "Cartagena · Playa Grande", "region": "Región de Valparaiso",
+      "youtube": ["ZnY8VXENFDc"] },
     { "nombre": "La Serena · El Faro", "region": "Región de Coquimbo",
       "youtube": ["W0saA8N-cso"] },
     { "nombre": "Concepción · ConceCam", "region": "Región del Bio-Bio",
