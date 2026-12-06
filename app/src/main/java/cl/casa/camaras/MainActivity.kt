@@ -1,0 +1,527 @@
+package cl.casa.camaras
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.SharedPreferences
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.text.InputType
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import org.videolan.libvlc.LibVLC
+import org.videolan.libvlc.Media
+import org.videolan.libvlc.MediaPlayer
+import org.videolan.libvlc.util.VLCVideoLayout
+import java.net.InetSocketAddress
+import java.net.Socket
+import kotlin.concurrent.thread
+import kotlin.math.ceil
+import kotlin.math.sqrt
+
+/**
+ * Cámaras Casa: muestra las cámaras de un NVR Hikvision (RTSP) en Android TV.
+ * - Mosaico con todas las cámaras en baja calidad (sub-stream, canal X02).
+ * - OK abre una cámara a pantalla completa en alta calidad (canal X01); ◀ ▶ cambian de cámara.
+ * - Ajustes: mantener OK apretado sobre una cámara, el botón "Ajustes" del mosaico o la tecla MENÚ.
+ * - Usa la IP de la casa si responde; si no, la dirección remota (Tailscale o DDNS).
+ */
+class MainActivity : Activity() {
+
+    private lateinit var prefs: SharedPreferences
+    private val handler = Handler(Looper.getMainLooper())
+    private var libVLC: LibVLC? = null
+
+    private lateinit var raiz: FrameLayout
+    private lateinit var grilla: LinearLayout
+    private lateinit var aviso: TextView
+
+    private val visores = mutableListOf<Visor>()
+    private var completo: Visor? = null
+    private var capaCompleta: FrameLayout? = null
+    private var etiquetaCompleta: TextView? = null
+    private var camaraCompleta = 1
+
+    /** Dirección (host) y puerto que se están usando ahora. */
+    private var host: String? = null
+    private var puerto = 554
+    private var activo = false
+    private var tragarSoltarAtras = false
+    private var generacion = 0
+
+    private val vigilante = object : Runnable {
+        override fun run() {
+            if (activo) {
+                visores.forEach { it.revisar() }
+                completo?.revisar()
+            }
+            handler.postDelayed(this, 10_000)
+        }
+    }
+
+    // ---------------------------------------------------------------- ciclo de vida
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        prefs = getSharedPreferences("ajustes", MODE_PRIVATE)
+
+        raiz = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        grilla = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        raiz.addView(grilla, FrameLayout.LayoutParams(MATCH, MATCH))
+        aviso = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = GradientDrawable().apply { setColor(0xCC000000.toInt()); cornerRadius = dp(8).toFloat() }
+            visibility = View.GONE
+        }
+        raiz.addView(aviso, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply {
+            setMargins(dp(16), dp(16), dp(16), dp(16))
+        })
+        setContentView(raiz)
+
+        libVLC = LibVLC(this, arrayListOf("--rtsp-tcp", "--no-stats", "--no-sub-autodetect-file"))
+        handler.postDelayed(vigilante, 10_000)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        activo = true
+        if (configurado()) conectar() else handler.post { abrirAjustes() }
+    }
+
+    override fun onStop() {
+        activo = false
+        generacion++
+        cerrarCompleto(reanudarMosaico = false)
+        visores.forEach { it.detener() }
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        visores.forEach { it.detener() }
+        completo?.detener()
+        libVLC?.release()
+        libVLC = null
+        super.onDestroy()
+    }
+
+    // ---------------------------------------------------------------- conexión
+
+    private fun configurado() = !prefs.getString("local", "").isNullOrBlank() || !prefs.getString("remota", "").isNullOrBlank()
+
+    /** Separa "host:puerto" (el puerto es opcional). */
+    private fun separar(texto: String, puertoPorDefecto: Int): Pair<String, Int>? {
+        val t = texto.trim().removePrefix("rtsp://").trimEnd('/')
+        if (t.isEmpty()) return null
+        val i = t.lastIndexOf(':')
+        if (i > 0 && t.count { it == ':' } == 1) {
+            val p = t.substring(i + 1).toIntOrNull()
+            if (p != null) return t.substring(0, i) to p
+        }
+        return t to puertoPorDefecto
+    }
+
+    private fun responde(destino: Pair<String, Int>, ms: Int): Boolean = try {
+        Socket().use { it.connect(InetSocketAddress(destino.first, destino.second), ms) }
+        true
+    } catch (e: Exception) {
+        false
+    }
+
+    /** Elige la dirección (casa o remota) y arma el mosaico. */
+    private fun conectar() {
+        val miGeneracion = ++generacion
+        val puertoBase = prefs.getInt("puerto", 554)
+        val local = separar(prefs.getString("local", "") ?: "", puertoBase)
+        val remota = separar(prefs.getString("remota", "") ?: "", puertoBase)
+        mostrarAviso("Conectando…", 0)
+        construirMosaico()
+        thread {
+            val elegido: Pair<String, Int>?
+            val texto: String
+            when {
+                local != null && responde(local, 1500) -> { elegido = local; texto = "Conectado en casa" }
+                remota != null -> { elegido = remota; texto = "Conectado desde fuera" }
+                else -> { elegido = local; texto = "El NVR no responde. Reintentando…" }
+            }
+            runOnUiThread {
+                if (!activo || miGeneracion != generacion) return@runOnUiThread
+                host = elegido?.first
+                puerto = elegido?.second ?: puertoBase
+                mostrarAviso(texto, 5000)
+                visores.forEach { it.iniciar() }
+            }
+        }
+    }
+
+    private fun urlCanal(camara: Int, alta: Boolean): String {
+        val usuario = prefs.getString("usuario", "") ?: ""
+        val clave = prefs.getString("clave", "") ?: ""
+        val credenciales = if (usuario.isNotEmpty()) "${Uri.encode(usuario)}:${Uri.encode(clave)}@" else ""
+        val h = host ?: ""
+        val hostUrl = if (h.contains(':')) "[$h]" else h // IPv6
+        return "rtsp://$credenciales$hostUrl:$puerto/Streaming/Channels/$camara${if (alta) "01" else "02"}"
+    }
+
+    private fun cantidad() = prefs.getInt("cantidad", 7).coerceIn(1, 32)
+
+    private fun nombre(camara: Int): String {
+        val nombres = (prefs.getString("nombres", "") ?: "").split(',').map { it.trim() }
+        return nombres.getOrNull(camara - 1)?.takeIf { it.isNotEmpty() } ?: "Cámara $camara"
+    }
+
+    // ---------------------------------------------------------------- mosaico
+
+    private fun construirMosaico() {
+        visores.forEach { it.detener() }
+        visores.clear()
+        grilla.removeAllViews()
+
+        val n = cantidad()
+        val columnas = maxOf(1, ceil(sqrt(n.toDouble())).toInt())
+        val filas = ceil(n / columnas.toDouble()).toInt()
+        val espacios = filas * columnas
+        var primero: View? = null
+
+        for (f in 0 until filas) {
+            val fila = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            grilla.addView(fila, LinearLayout.LayoutParams(MATCH, 0, 1f))
+            for (c in 0 until columnas) {
+                val indice = f * columnas + c
+                val celda: View = when {
+                    indice < n -> {
+                        val camara = indice + 1
+                        val visor = Visor(camara, alta = false, tamanoTexto = 14f)
+                        visores.add(visor)
+                        visor.marco.setOnClickListener { abrirCompleto(camara) }
+                        visor.marco.setOnLongClickListener { abrirAjustes(); true }
+                        visor.marco
+                    }
+                    indice == n -> botonAjustes()
+                    else -> View(this)
+                }
+                if (primero == null) primero = celda
+                fila.addView(celda, LinearLayout.LayoutParams(0, MATCH, 1f))
+            }
+        }
+        if (espacios == n) mostrarAviso("Mantén OK apretado para abrir Ajustes", 6000)
+        primero?.requestFocus()
+    }
+
+    private fun botonAjustes(): View = FrameLayout(this).apply {
+        isFocusable = true
+        isClickable = true
+        setPadding(dp(3), dp(3), dp(3), dp(3))
+        background = borde(false)
+        setOnFocusChangeListener { v, tiene -> v.background = borde(tiene) }
+        setOnClickListener { abrirAjustes() }
+        addView(TextView(context).apply {
+            text = "⚙\nAjustes"
+            gravity = Gravity.CENTER
+            setTextColor(Color.LTGRAY)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            setBackgroundColor(0xFF101418.toInt())
+        }, FrameLayout.LayoutParams(MATCH, MATCH))
+    }
+
+    private fun borde(enfocado: Boolean) = GradientDrawable().apply {
+        setColor(Color.BLACK)
+        setStroke(dp(3), if (enfocado) Color.WHITE else 0xFF202020.toInt())
+    }
+
+    // ---------------------------------------------------------------- pantalla completa
+
+    private fun abrirCompleto(camara: Int) {
+        if (host == null) return
+        visores.forEach { it.detener() } // libera ancho de banda y decodificadores
+        cerrarCompleto(reanudarMosaico = false)
+        camaraCompleta = camara
+
+        val visor = Visor(camara, alta = true, tamanoTexto = 20f)
+        visor.marco.setPadding(0, 0, 0, 0)
+        visor.marco.background = null
+        visor.marco.isFocusable = true
+        visor.marco.setOnClickListener { cerrarCompleto() }
+        visor.etiqueta.visibility = View.GONE
+
+        val capa = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        capa.addView(visor.marco, FrameLayout.LayoutParams(MATCH, MATCH))
+        val etiqueta = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            background = GradientDrawable().apply { setColor(0xAA000000.toInt()); cornerRadius = dp(8).toFloat() }
+        }
+        capa.addView(etiqueta, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply {
+            setMargins(dp(24), dp(24), dp(24), dp(24))
+        })
+        raiz.addView(capa, FrameLayout.LayoutParams(MATCH, MATCH))
+        aviso.bringToFront()
+        capaCompleta = capa
+        etiquetaCompleta = etiqueta
+        completo = visor
+        visor.marco.requestFocus()
+        visor.iniciar()
+        mostrarEtiqueta()
+    }
+
+    private fun mostrarEtiqueta() {
+        val e = etiquetaCompleta ?: return
+        e.text = "${nombre(camaraCompleta)}   ◀ ▶ cambiar · Atrás: mosaico"
+        e.visibility = View.VISIBLE
+        handler.removeCallbacks(ocultarEtiqueta)
+        handler.postDelayed(ocultarEtiqueta, 4000)
+    }
+
+    private val ocultarEtiqueta = Runnable { etiquetaCompleta?.visibility = View.GONE }
+
+    private fun cambiarCompleto(paso: Int) {
+        val n = cantidad()
+        val siguiente = ((camaraCompleta - 1 + paso) % n + n) % n + 1
+        abrirCompleto(siguiente)
+    }
+
+    private fun cerrarCompleto(reanudarMosaico: Boolean = true) {
+        val visor = completo ?: return
+        visor.detener()
+        capaCompleta?.let { raiz.removeView(it) }
+        capaCompleta = null
+        etiquetaCompleta = null
+        completo = null
+        if (reanudarMosaico && activo) {
+            visores.forEach { it.iniciar() }
+            visores.getOrNull(camaraCompleta - 1)?.marco?.requestFocus()
+        }
+    }
+
+    // ---------------------------------------------------------------- teclas
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val k = event.keyCode
+        val esAtras = k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_ESCAPE
+        if (event.action == KeyEvent.ACTION_UP && esAtras && tragarSoltarAtras) {
+            tragarSoltarAtras = false
+            return true
+        }
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            if (completo != null) {
+                when (k) {
+                    KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
+                        tragarSoltarAtras = true; cerrarCompleto(); return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
+                        cambiarCompleto(-1); return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_MEDIA_NEXT -> {
+                        cambiarCompleto(+1); return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_UP,
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        mostrarEtiqueta(); return true
+                    }
+                }
+            }
+            if (k == KeyEvent.KEYCODE_MENU || k == KeyEvent.KEYCODE_SETTINGS) {
+                abrirAjustes(); return true
+            }
+        }
+        if (completo != null && event.action == KeyEvent.ACTION_UP &&
+            (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER)
+        ) return true
+        return super.dispatchKeyEvent(event)
+    }
+
+    // ---------------------------------------------------------------- ajustes
+
+    private fun abrirAjustes() {
+        val caja = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), dp(8))
+        }
+
+        fun campo(titulo: String, valor: String, tipo: Int): EditText {
+            caja.addView(TextView(this).apply {
+                text = titulo
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setPadding(0, dp(10), 0, 0)
+            })
+            val e = EditText(this).apply {
+                setText(valor)
+                inputType = tipo
+                isSingleLine = true
+            }
+            caja.addView(e, LinearLayout.LayoutParams(MATCH, WRAP))
+            return e
+        }
+
+        val texto = InputType.TYPE_CLASS_TEXT
+        val eLocal = campo("IP del NVR en la casa (ej. 192.168.1.64)", prefs.getString("local", "") ?: "",
+            texto or InputType.TYPE_TEXT_VARIATION_URI)
+        val eRemota = campo("Dirección para ver desde fuera (IP de Tailscale o dominio DDNS; puede llevar :puerto)",
+            prefs.getString("remota", "") ?: "", texto or InputType.TYPE_TEXT_VARIATION_URI)
+        val ePuerto = campo("Puerto RTSP", prefs.getInt("puerto", 554).toString(), InputType.TYPE_CLASS_NUMBER)
+        val eUsuario = campo("Usuario del NVR", prefs.getString("usuario", "") ?: "", texto)
+        val eClave = campo("Clave del NVR", prefs.getString("clave", "") ?: "",
+            texto or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val eCantidad = campo("Número de cámaras", cantidad().toString(), InputType.TYPE_CLASS_NUMBER)
+        val eNombres = campo("Nombres de las cámaras, en orden y separados por coma (opcional)",
+            prefs.getString("nombres", "") ?: "", texto)
+
+        val scroll = ScrollView(this).apply { addView(caja) }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Ajustes de Cámaras Casa")
+            .setView(scroll)
+            .setPositiveButton("Guardar") { _, _ ->
+                prefs.edit()
+                    .putString("local", eLocal.text.toString().trim())
+                    .putString("remota", eRemota.text.toString().trim())
+                    .putInt("puerto", ePuerto.text.toString().toIntOrNull() ?: 554)
+                    .putString("usuario", eUsuario.text.toString().trim())
+                    .putString("clave", eClave.text.toString())
+                    .putInt("cantidad", (eCantidad.text.toString().toIntOrNull() ?: 7).coerceIn(1, 32))
+                    .putString("nombres", eNombres.text.toString())
+                    .apply()
+                cerrarCompleto(reanudarMosaico = false)
+                if (activo && configurado()) conectar()
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    // ---------------------------------------------------------------- utilidades
+
+    private fun mostrarAviso(texto: String, ms: Long) {
+        aviso.text = texto
+        aviso.visibility = View.VISIBLE
+        aviso.bringToFront()
+        handler.removeCallbacks(ocultarAviso)
+        if (ms > 0) handler.postDelayed(ocultarAviso, ms)
+    }
+
+    private val ocultarAviso = Runnable { aviso.visibility = View.GONE }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    /** Un recuadro con video de una cámara, su nombre y su estado. */
+    private inner class Visor(val camara: Int, val alta: Boolean, tamanoTexto: Float) {
+        val marco = FrameLayout(this@MainActivity)
+        val video = VLCVideoLayout(this@MainActivity)
+        val etiqueta = TextView(this@MainActivity)
+        val estado = TextView(this@MainActivity)
+        private var player: MediaPlayer? = null
+        private var vivo = false
+        private var inicio = 0L
+        private val reintento = Runnable { if (activo && vivo) iniciar() }
+
+        init {
+            marco.isFocusable = true
+            marco.isClickable = true
+            marco.setPadding(dp(3), dp(3), dp(3), dp(3))
+            marco.background = borde(false)
+            marco.setOnFocusChangeListener { v, tiene -> if (v.background != null) v.background = borde(tiene) }
+            marco.addView(video, FrameLayout.LayoutParams(MATCH, MATCH))
+
+            estado.setTextColor(Color.LTGRAY)
+            estado.setTextSize(TypedValue.COMPLEX_UNIT_SP, tamanoTexto)
+            estado.gravity = Gravity.CENTER
+            estado.text = "Conectando…"
+            marco.addView(estado, FrameLayout.LayoutParams(MATCH, MATCH))
+
+            etiqueta.text = nombre(camara)
+            etiqueta.setTextColor(Color.WHITE)
+            etiqueta.setTextSize(TypedValue.COMPLEX_UNIT_SP, tamanoTexto)
+            etiqueta.setPadding(dp(8), dp(3), dp(8), dp(3))
+            etiqueta.setBackgroundColor(0x99000000.toInt())
+            marco.addView(etiqueta, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply {
+                setMargins(dp(6), dp(6), dp(6), dp(6))
+            })
+        }
+
+        fun iniciar() {
+            detener()
+            val vlc = libVLC ?: return
+            if (host == null) {
+                ponerEstado("Sin conexión con el NVR")
+                return
+            }
+            vivo = true
+            inicio = SystemClock.elapsedRealtime()
+            ponerEstado("Conectando…")
+            val p = MediaPlayer(vlc)
+            player = p
+            p.attachViews(video, null, false, false)
+            val media = Media(vlc, Uri.parse(urlCanal(camara, alta)))
+            media.setHWDecoderEnabled(true, false)
+            media.addOption(":network-caching=" + if (alta) 1000 else 600)
+            media.addOption(":rtsp-tcp")
+            if (!alta) media.addOption(":no-audio")
+            p.setMedia(media)
+            media.release()
+            p.setEventListener(MediaPlayer.EventListener { ev ->
+                runOnUiThread {
+                    if (!vivo || player !== p) return@runOnUiThread
+                    when (ev.type) {
+                        MediaPlayer.Event.Playing, MediaPlayer.Event.Vout -> estado.visibility = View.GONE
+                        MediaPlayer.Event.EncounteredError, MediaPlayer.Event.EndReached, MediaPlayer.Event.Stopped ->
+                            programarReintento()
+                    }
+                }
+            })
+            p.play()
+        }
+
+        /** Si lleva rato sin reproducir, vuelve a intentar. */
+        fun revisar() {
+            if (!vivo) return
+            val p = player ?: return
+            if (!p.isPlaying && SystemClock.elapsedRealtime() - inicio > 20_000) programarReintento()
+        }
+
+        private fun programarReintento() {
+            ponerEstado("Sin señal · reintentando…")
+            handler.removeCallbacks(reintento)
+            handler.postDelayed(reintento, 5000)
+            inicio = SystemClock.elapsedRealtime()
+        }
+
+        private fun ponerEstado(texto: String) {
+            estado.text = texto
+            estado.visibility = View.VISIBLE
+        }
+
+        fun detener() {
+            vivo = false
+            handler.removeCallbacks(reintento)
+            player?.let {
+                it.setEventListener(null as MediaPlayer.EventListener?)
+                it.stop()
+                it.detachViews()
+                it.release()
+            }
+            player = null
+        }
+    }
+
+    companion object {
+        private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+        private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+    }
+}
