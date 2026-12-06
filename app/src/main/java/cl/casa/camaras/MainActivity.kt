@@ -34,10 +34,13 @@ import kotlin.math.ceil
 import kotlin.math.sqrt
 
 /**
- * Cámaras Casa: muestra las cámaras de un NVR Hikvision (RTSP) en Android TV.
+ * Cris Cámaras Casa: muestra las cámaras de un NVR Hikvision (RTSP) en Android TV.
+ * Los datos del NVR se guardan solo en esta TV.
  * - Mosaico con todas las cámaras en baja calidad (sub-stream, canal X02).
  * - OK abre una cámara a pantalla completa en alta calidad (canal X01); ◀ ▶ cambian de cámara.
- * - Ajustes: mantener OK apretado sobre una cámara, el botón "Ajustes" del mosaico o la tecla MENÚ.
+ * - "Rotar solas" recorre las cámaras a pantalla completa; OK pausa o reanuda la rotación.
+ * - Ajustes: botón del mosaico, mantener OK apretado sobre una cámara o la tecla MENÚ.
+ * - Atrás en el mosaico cierra la app.
  * - Usa la IP de la casa si responde; si no, la dirección remota (Tailscale o DDNS).
  */
 class MainActivity : Activity() {
@@ -63,11 +66,23 @@ class MainActivity : Activity() {
     private var tragarSoltarAtras = false
     private var generacion = 0
 
+    /** Rotación automática a pantalla completa. */
+    private var rotando = false
+    private var rotacionPausada = false
+    private fun segundosRotacion() = prefs.getInt("segundos", 15).coerceIn(5, 3600)
+    private val rotar = Runnable { if (rotando && !rotacionPausada && completo != null) cambiarCompleto(+1) }
+
+    private fun programarRotacion() {
+        handler.removeCallbacks(rotar)
+        if (rotando && !rotacionPausada) handler.postDelayed(rotar, segundosRotacion() * 1000L)
+    }
+
     private val vigilante = object : Runnable {
         override fun run() {
             if (activo) {
                 visores.forEach { it.revisar() }
                 completo?.revisar()
+                cargando?.revisar()
             }
             handler.postDelayed(this, 10_000)
         }
@@ -195,9 +210,9 @@ class MainActivity : Activity() {
         grilla.removeAllViews()
 
         val n = cantidad()
-        val columnas = maxOf(1, ceil(sqrt(n.toDouble())).toInt())
-        val filas = ceil(n / columnas.toDouble()).toInt()
-        val espacios = filas * columnas
+        val celdas = n + 2 // cámaras + "Rotar solas" + "Ajustes"
+        val columnas = maxOf(1, ceil(sqrt(celdas.toDouble())).toInt())
+        val filas = ceil(celdas / columnas.toDouble()).toInt()
         var primero: View? = null
 
         for (f in 0 until filas) {
@@ -214,26 +229,26 @@ class MainActivity : Activity() {
                         visor.marco.setOnLongClickListener { abrirAjustes(); true }
                         visor.marco
                     }
-                    indice == n -> botonAjustes()
+                    indice == n -> boton("▶\nRotar solas") { iniciarRotacion() }
+                    indice == n + 1 -> boton("⚙\nAjustes") { abrirAjustes() }
                     else -> View(this)
                 }
                 if (primero == null) primero = celda
                 fila.addView(celda, LinearLayout.LayoutParams(0, MATCH, 1f))
             }
         }
-        if (espacios == n) mostrarAviso("Mantén OK apretado para abrir Ajustes", 6000)
         primero?.requestFocus()
     }
 
-    private fun botonAjustes(): View = FrameLayout(this).apply {
+    private fun boton(texto: String, accion: () -> Unit): View = FrameLayout(this).apply {
         isFocusable = true
         isClickable = true
         setPadding(dp(3), dp(3), dp(3), dp(3))
         background = borde(false)
         setOnFocusChangeListener { v, tiene -> v.background = borde(tiene) }
-        setOnClickListener { abrirAjustes() }
+        setOnClickListener { accion() }
         addView(TextView(context).apply {
-            text = "⚙\nAjustes"
+            text = texto
             gravity = Gravity.CENTER
             setTextColor(Color.LTGRAY)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
@@ -248,21 +263,45 @@ class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- pantalla completa
 
+    private fun iniciarRotacion() {
+        if (host == null) { mostrarAviso("Todavía no hay conexión con el NVR", 4000); return }
+        rotando = true
+        rotacionPausada = false
+        abrirCompleto(1)
+    }
+
+    /** Cámara que se está conectando por detrás (la siguiente, o la que se pidió con ◀ ▶). */
+    private var cargando: Visor? = null
+    private var cargandoLista = false
+    /** true: mostrarla apenas esté lista. false: es solo una precarga de la siguiente. */
+    private var cargandoMostrar = false
+
+    private fun nuevoVisorCompleto(camara: Int, silencio: Boolean): Visor {
+        val v = Visor(camara, alta = true, tamanoTexto = 20f, textura = true)
+        v.marco.setPadding(0, 0, 0, 0)
+        v.marco.background = null
+        v.marco.isFocusable = false
+        v.marco.isClickable = false
+        v.etiqueta.visibility = View.GONE
+        v.silencio = silencio
+        v.alListo = { listo -> visorListo(listo) }
+        return v
+    }
+
+    /** Abre la pantalla completa desde el mosaico. */
     private fun abrirCompleto(camara: Int) {
         if (host == null) return
         visores.forEach { it.detener() } // libera ancho de banda y decodificadores
+        val seguirRotando = rotando
         cerrarCompleto(reanudarMosaico = false)
+        rotando = seguirRotando
         camaraCompleta = camara
 
-        val visor = Visor(camara, alta = true, tamanoTexto = 20f)
-        visor.marco.setPadding(0, 0, 0, 0)
-        visor.marco.background = null
-        visor.marco.isFocusable = true
-        visor.marco.setOnClickListener { cerrarCompleto() }
-        visor.etiqueta.visibility = View.GONE
-
-        val capa = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        capa.addView(visor.marco, FrameLayout.LayoutParams(MATCH, MATCH))
+        val capa = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            isFocusable = true
+            setOnClickListener { cerrarCompleto() }
+        }
         val etiqueta = TextView(this).apply {
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
@@ -277,29 +316,122 @@ class MainActivity : Activity() {
         aviso.bringToFront()
         capaCompleta = capa
         etiquetaCompleta = etiqueta
+
+        val visor = nuevoVisorCompleto(camara, silencio = false)
+        capa.addView(visor.marco, 0, FrameLayout.LayoutParams(MATCH, MATCH))
         completo = visor
-        visor.marco.requestFocus()
+        capa.requestFocus()
         visor.iniciar()
         mostrarEtiqueta()
+        programarRotacion()
     }
 
-    private fun mostrarEtiqueta() {
+    private fun mostrarEtiqueta(texto: String? = null) {
         val e = etiquetaCompleta ?: return
-        e.text = "${nombre(camaraCompleta)}   ◀ ▶ cambiar · Atrás: mosaico"
+        val modo = when {
+            !rotando -> ""
+            rotacionPausada -> "   ⏸ Rotación en pausa (OK sigue)"
+            else -> "   ▶ Rotando cada ${segundosRotacion()} s (OK pausa)"
+        }
+        e.text = texto ?: "${nombre(camaraCompleta)}$modo   ◀ ▶ cambiar · Atrás: mosaico"
         e.visibility = View.VISIBLE
+        e.bringToFront()
         handler.removeCallbacks(ocultarEtiqueta)
         handler.postDelayed(ocultarEtiqueta, 4000)
     }
 
     private val ocultarEtiqueta = Runnable { etiquetaCompleta?.visibility = View.GONE }
 
-    private fun cambiarCompleto(paso: Int) {
+    private fun siguienteDe(camara: Int, paso: Int): Int {
         val n = cantidad()
-        val siguiente = ((camaraCompleta - 1 + paso) % n + n) % n + 1
-        abrirCompleto(siguiente)
+        return ((camara - 1 + paso) % n + n) % n + 1
+    }
+
+    /** ◀ ▶ o rotación: la cámara actual sigue en pantalla hasta que la nueva ya muestra imagen. */
+    private fun cambiarCompleto(paso: Int) {
+        if (completo == null || cantidad() < 2) return
+        // Si ya había un cambio en curso, se avanza desde esa cámara (permite apretar ▶ varias veces).
+        val base = if (cargandoMostrar) cargando?.camara ?: camaraCompleta else camaraCompleta
+        val destino = siguienteDe(base, paso)
+        if (destino == camaraCompleta) { descartarCarga(); mostrarEtiqueta(); return }
+        val c = cargando
+        if (c != null && c.camara == destino) {
+            if (cargandoLista) { mostrar(c); return }
+            cargandoMostrar = true
+        } else {
+            cargarPorDetras(destino, mostrarAlTiro = true)
+        }
+        mostrarEtiqueta("Cambiando a ${nombre(destino)}…")
+        handler.removeCallbacks(cambioLento)
+        handler.postDelayed(cambioLento, 15_000)
+        programarRotacion()
+    }
+
+    private val cambioLento = Runnable {
+        val c = cargando ?: return@Runnable
+        if (cargandoMostrar && !cargandoLista) mostrarAviso("«${nombre(c.camara)}» no responde. Sigue intentando…", 5000)
+    }
+
+    private fun cargarPorDetras(camara: Int, mostrarAlTiro: Boolean) {
+        val capa = capaCompleta ?: return
+        descartarCarga()
+        val v = nuevoVisorCompleto(camara, silencio = true)
+        v.marco.alpha = 0f // invisible pero activo: va conectándose sin tapar la cámara actual
+        capa.addView(v.marco, 0, FrameLayout.LayoutParams(MATCH, MATCH))
+        cargando = v
+        cargandoLista = false
+        cargandoMostrar = mostrarAlTiro
+        v.iniciar()
+    }
+
+    private fun descartarCarga() {
+        cargando?.let { it.detener(); capaCompleta?.removeView(it.marco) }
+        cargando = null
+        cargandoLista = false
+        cargandoMostrar = false
+    }
+
+    /** Un visor de pantalla completa ya está mostrando imagen. */
+    private fun visorListo(v: Visor) {
+        if (v === cargando) {
+            cargandoLista = true
+            if (cargandoMostrar) mostrar(v)
+        } else if (v === completo && cargando == null) {
+            precargarSiguiente()
+        }
+    }
+
+    /** Pasa a primer plano la cámara que estaba cargando y suelta la anterior. */
+    private fun mostrar(v: Visor) {
+        handler.removeCallbacks(cambioLento)
+        val viejo = completo
+        cargando = null
+        cargandoLista = false
+        cargandoMostrar = false
+        v.marco.alpha = 1f
+        v.marco.bringToFront()
+        v.ponerSilencio(false)
+        viejo?.let { it.detener(); capaCompleta?.removeView(it.marco) }
+        completo = v
+        camaraCompleta = v.camara
+        mostrarEtiqueta()
+        programarRotacion()
+        precargarSiguiente()
+    }
+
+    /** Deja conectándose, en silencio y oculta, la cámara que viene, para que ▶ y la rotación sean al tiro. */
+    private fun precargarSiguiente() {
+        if (completo == null || cantidad() < 2) return
+        val sig = siguienteDe(camaraCompleta, +1)
+        if (cargando?.camara == sig) return
+        cargarPorDetras(sig, mostrarAlTiro = false)
     }
 
     private fun cerrarCompleto(reanudarMosaico: Boolean = true) {
+        rotando = false
+        handler.removeCallbacks(rotar)
+        handler.removeCallbacks(cambioLento)
+        descartarCarga()
         val visor = completo ?: return
         visor.detener()
         capaCompleta?.let { raiz.removeView(it) }
@@ -333,8 +465,14 @@ class MainActivity : Activity() {
                     KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_MEDIA_NEXT -> {
                         cambiarCompleto(+1); return true
                     }
-                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_UP,
-                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                        if (rotando) {
+                            rotacionPausada = !rotacionPausada
+                            programarRotacion()
+                        }
+                        mostrarEtiqueta(); return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                         mostrarEtiqueta(); return true
                     }
                 }
@@ -382,6 +520,8 @@ class MainActivity : Activity() {
         val eClave = campo("Clave del NVR", prefs.getString("clave", "") ?: "",
             texto or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         val eCantidad = campo("Número de cámaras", cantidad().toString(), InputType.TYPE_CLASS_NUMBER)
+        val eSegundos = campo("Segundos en cada cámara al rotar solas", segundosRotacion().toString(),
+            InputType.TYPE_CLASS_NUMBER)
         val eNombres = campo("Nombres de las cámaras, en orden y separados por coma (opcional)",
             prefs.getString("nombres", "") ?: "", texto)
 
@@ -398,6 +538,7 @@ class MainActivity : Activity() {
                     .putString("clave", eClave.text.toString())
                     .putInt("cantidad", (eCantidad.text.toString().toIntOrNull() ?: 7).coerceIn(1, 32))
                     .putString("nombres", eNombres.text.toString())
+                    .putInt("segundos", (eSegundos.text.toString().toIntOrNull() ?: 15).coerceIn(5, 3600))
                     .apply()
                 cerrarCompleto(reanudarMosaico = false)
                 if (activo && configurado()) conectar()
@@ -421,7 +562,7 @@ class MainActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     /** Un recuadro con video de una cámara, su nombre y su estado. */
-    private inner class Visor(val camara: Int, val alta: Boolean, tamanoTexto: Float) {
+    private inner class Visor(val camara: Int, val alta: Boolean, tamanoTexto: Float, val textura: Boolean = false) {
         val marco = FrameLayout(this@MainActivity)
         val video = VLCVideoLayout(this@MainActivity)
         val etiqueta = TextView(this@MainActivity)
@@ -430,6 +571,15 @@ class MainActivity : Activity() {
         private var vivo = false
         private var inicio = 0L
         private val reintento = Runnable { if (activo && vivo) iniciar() }
+        /** Se llama una vez cuando aparece la imagen. */
+        var alListo: ((Visor) -> Unit)? = null
+        var silencio = false
+        private var avisado = false
+
+        fun ponerSilencio(s: Boolean) {
+            silencio = s
+            player?.setVolume(if (s) 0 else 100)
+        }
 
         init {
             marco.isFocusable = true
@@ -467,10 +617,10 @@ class MainActivity : Activity() {
             ponerEstado("Conectando…")
             val p = MediaPlayer(vlc)
             player = p
-            p.attachViews(video, null, false, false)
+            p.attachViews(video, null, false, textura)
             val media = Media(vlc, Uri.parse(urlCanal(camara, alta)))
             media.setHWDecoderEnabled(true, false)
-            media.addOption(":network-caching=" + if (alta) 1000 else 600)
+            media.addOption(":network-caching=" + if (alta) 500 else 600)
             media.addOption(":rtsp-tcp")
             if (!alta) media.addOption(":no-audio")
             p.setMedia(media)
@@ -479,13 +629,19 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     if (!vivo || player !== p) return@runOnUiThread
                     when (ev.type) {
-                        MediaPlayer.Event.Playing, MediaPlayer.Event.Vout -> estado.visibility = View.GONE
+                        MediaPlayer.Event.Playing -> estado.visibility = View.GONE
+                        MediaPlayer.Event.Vout -> if (ev.voutCount > 0) {
+                            estado.visibility = View.GONE
+                            if (silencio) p.setVolume(0)
+                            if (!avisado) { avisado = true; alListo?.invoke(this@Visor) }
+                        }
                         MediaPlayer.Event.EncounteredError, MediaPlayer.Event.EndReached, MediaPlayer.Event.Stopped ->
                             programarReintento()
                     }
                 }
             })
             p.play()
+            if (silencio) p.setVolume(0)
         }
 
         /** Si lleva rato sin reproducir, vuelve a intentar. */
