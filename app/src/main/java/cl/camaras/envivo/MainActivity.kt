@@ -15,6 +15,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -30,15 +31,27 @@ import kotlin.concurrent.thread
 class MainActivity : Activity() {
 
     companion object {
-        /** Origen con el que se carga el reproductor de YouTube (YouTube exige un Referer válido). */
-        private const val ORIGEN = "https://cl.camaras.envivo/"
-        private const val ESPERA_ARRANQUE_MS = 35_000L
+        /** YouTube exige un Referer que identifique a la app (si no, da error 152/153). */
+        private const val REFERER = "https://cl.camaras.envivo/"
+        private const val ESPERA_ARRANQUE_MS = 40_000L
         private val OPCIONES_MINUTOS = intArrayOf(1, 2, 3, 5, 10, 15, 30, 60)
 
-        /** Para páginas web: deja solo el video más grande, a pantalla completa. */
+        fun urlEmbed(idVideo: String?, canal: String? = null): String {
+            val base = if (canal != null) "https://www.youtube.com/embed/live_stream?channel=" + canal + "&"
+                       else "https://www.youtube.com/embed/" + idVideo + "?"
+            return base + "autoplay=1&controls=0&rel=0&playsinline=1&iv_load_policy=3&modestbranding=1&fs=0"
+        }
+
+        /**
+         * Se inyecta en cada página: deja solo el video más grande a pantalla completa, le da play,
+         * avisa cuando realmente avanza, detecta errores de YouTube y, si la página tiene el video
+         * dentro de un reproductor de YouTube incrustado, avisa a la app para abrirlo directo.
+         */
         private const val JS_PANTALLA_COMPLETA = """
 (function(){
   if (window.__cv) return; window.__cv = 1;
+  var enYT = location.hostname.indexOf('youtube') >= 0;
+  function avisar(fn, v) { try { Android[fn](String(v)); } catch(e) {} }
   var css = document.createElement('style');
   css.textContent = 'html,body{background:#000!important;overflow:hidden!important}' +
     'body *{visibility:hidden!important}' +
@@ -46,15 +59,39 @@ class MainActivity : Activity() {
     'width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;' +
     'z-index:2147483647!important;background:#000!important;object-fit:contain!important;transform:none!important}';
   (document.head || document.documentElement).appendChild(css);
-  var ultimo = -1, avances = 0, avisado = false;
+  var ultimo = -1, avances = 0, avisado = false, ticks = 0, salto = false, errorAvisado = false;
   setInterval(function(){
+    ticks++;
+    if (enYT && !errorAvisado) {
+      var err = document.querySelector('.ytp-error-content-wrap-reason, .ytp-error');
+      var txt = err ? (err.textContent || '').trim() : '';
+      if (txt) { errorAvisado = true; avisar('onError', txt.slice(0, 90)); return; }
+    }
+    if (!enYT && !salto) {
+      var ifs = document.querySelectorAll('iframe');
+      for (var k = 0; k < ifs.length; k++) {
+        var src = ifs[k].src || ifs[k].getAttribute('data-src') || '';
+        var m = src.match(/(?:youtube\.com|youtube-nocookie\.com)\/embed\/([A-Za-z0-9_-]{11})/);
+        if (m) { salto = true; avisar('onYouTube', m[1]); return; }
+      }
+    }
     var vids = document.querySelectorAll('video'), mejor = null, area = 0;
     for (var i = 0; i < vids.length; i++) {
       var v = vids[i];
       var a = v.classList.contains('__cvsel') ? 1e12 : (v.videoWidth * v.videoHeight || v.clientWidth * v.clientHeight);
       if (a > area) { area = a; mejor = v; }
     }
-    if (!mejor) return;
+    if (!mejor) {
+      if (!enYT && !salto && ticks >= 5) {
+        var grande = null, ga = 0, ifs2 = document.querySelectorAll('iframe');
+        for (var q = 0; q < ifs2.length; q++) {
+          var r = ifs2[q].getBoundingClientRect(), aa = r.width * r.height;
+          if (aa > ga && (ifs2[q].src || '').indexOf('http') === 0) { ga = aa; grande = ifs2[q]; }
+        }
+        if (grande && ga > innerWidth * innerHeight * 0.15) { salto = true; location.href = grande.src; }
+      }
+      return;
+    }
     if (!mejor.classList.contains('__cvsel')) {
       for (var j = 0; j < vids.length; j++) vids[j].classList.remove('__cvsel');
       mejor.classList.add('__cvsel');
@@ -62,13 +99,18 @@ class MainActivity : Activity() {
       while (p && p !== document.body) { p.style.transform = 'none'; p.style.filter = 'none'; p = p.parentElement; }
     }
     if (mejor.paused) {
+      if (ticks % 3 === 0) {
+        var bs = document.querySelectorAll('.ytp-large-play-button, .vjs-big-play-button, .play-button, [aria-label*="Play"], [aria-label*="Reproducir"]');
+        for (var b = 0; b < bs.length; b++) { try { bs[b].click(); } catch(e) {} }
+      }
       mejor.muted = false;
       var pr = mejor.play();
       if (pr && pr.catch) pr.catch(function(){ mejor.muted = true; mejor.play().catch(function(){}); });
     }
     if (!mejor.paused && mejor.currentTime !== ultimo) { avances++; }
     ultimo = mejor.currentTime;
-    if (avances >= 2 && !avisado) { avisado = true; try { Android.onState('1'); } catch(e) {} }
+    if (avances >= 2 && !avisado) { avisado = true; avisar('onState', 1); }
+    if (avisado && enYT && mejor.ended) { avisar('onState', 0); }
   }, 1500);
 })();
 """
@@ -88,10 +130,6 @@ class MainActivity : Activity() {
     private var reproduciendo = false
     private var fallosSeguidos = 0
     private var fuenteActual: Fuente? = null
-
-    private val plantillaReproductor by lazy {
-        assets.open("player.html").bufferedReader().use { it.readText() }
-    }
 
     private var minutosRotacion: Int
         get() = prefs.getInt("minutos", 5)
@@ -150,10 +188,12 @@ class MainActivity : Activity() {
             settings.loadWithOverviewMode = true
             settings.useWideViewPort = true
             addJavascriptInterface(Puente(), "Android")
+            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
-                    if (fuenteActual is Fuente.Web) view.evaluateJavascript(JS_PANTALLA_COMPLETA, null)
+                    view.evaluateJavascript(JS_PANTALLA_COMPLETA, null)
                 }
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = false
             }
@@ -216,6 +256,18 @@ class MainActivity : Activity() {
             txtEstado.visibility = View.VISIBLE
         }
     }
+
+    /** Mensaje temporal en la parte superior (para saber por qué se saltó una cámara). */
+    private var avisoHasta = 0L
+
+    private fun mostrarAviso(texto: String) {
+        avisoHasta = System.currentTimeMillis() + 8000
+        mostrarEstado(texto)
+        handler.removeCallbacks(limpiarAviso)
+        handler.postDelayed(limpiarAviso, 8000)
+    }
+
+    private val limpiarAviso = Runnable { mostrarEstado(if (reproduciendo) null else "Conectando…") }
 
     // ---------------------------------------------------------------- control remoto
 
@@ -293,27 +345,31 @@ class MainActivity : Activity() {
         fuenteActual = fuente
         reproduciendo = false
         val gen = ++generacion
-        mostrarEstado("Conectando…")
+        if (System.currentTimeMillis() > avisoHasta) mostrarEstado("Conectando…")
 
         when (fuente) {
-            is Fuente.VideoYouTube -> cargarReproductor("playVideo('${fuente.id}')")
-            is Fuente.CanalYouTube -> cargarReproductor("playChannel('${fuente.id}')")
+            is Fuente.VideoYouTube -> abrirYouTube(urlEmbed(fuente.id))
+            is Fuente.CanalYouTube -> abrirYouTube(urlEmbed(null, fuente.id))
             is Fuente.Web -> web.loadUrl(fuente.url)
         }
+        vigilar(gen)
+    }
 
-        // Si en un rato no empieza a reproducirse, probamos la siguiente fuente o cámara.
+    /** Si en un rato no empieza a reproducirse, probamos la siguiente fuente o cámara. */
+    private fun vigilar(gen: Int) {
         handler.postDelayed({
-            if (gen == generacion && !reproduciendo) fuenteFallida()
+            if (gen == generacion && !reproduciendo) fuenteFallida("no respondió a tiempo")
         }, ESPERA_ARRANQUE_MS)
     }
 
-    private fun cargarReproductor(llamada: String) {
-        val html = plantillaReproductor.replace("</body>", "<script>$llamada;</script></body>")
-        web.loadDataWithBaseURL(ORIGEN, html, "text/html", "utf-8", null)
+    private fun abrirYouTube(url: String) {
+        web.loadUrl(url, mapOf("Referer" to REFERER))
     }
 
-    private fun fuenteFallida() {
+    private fun fuenteFallida(motivo: String) {
         val cam = camaras.getOrNull(indiceCamara) ?: return
+        generacion++ // invalida avisos pendientes de esta fuente
+        mostrarAviso("Se saltó «" + cam.nombre + "»: " + motivo)
         if (indiceFuente + 1 < cam.fuentes.size) {
             indiceFuente++
             cargarFuente()
@@ -341,16 +397,21 @@ class MainActivity : Activity() {
                     "1" -> { // reproduciendo
                         reproduciendo = true
                         fallosSeguidos = 0
-                        mostrarEstado(null)
+                        if (System.currentTimeMillis() > avisoHasta) mostrarEstado(null)
                     }
-                    "0" -> fuenteFallida() // la transmisión terminó
+                    "0" -> fuenteFallida("la transmisión terminó")
                 }
             }
         }
 
         @JavascriptInterface
         fun onError(codigo: String) {
-            handler.post { if (!reproduciendo) fuenteFallida() }
+            handler.post { if (!reproduciendo) fuenteFallida(codigo) }
+        }
+
+        @JavascriptInterface
+        fun onYouTube(id: String) {
+            handler.post { if (!reproduciendo && fuenteActual is Fuente.Web) abrirYouTube(urlEmbed(id)) }
         }
 
         @JavascriptInterface
