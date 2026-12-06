@@ -48,3 +48,9 @@ Las cámaras que no cargan en ~35 segundos se saltan solas y la app muestra arri
 
 La sección `radios` es la lista que aparece en *Música*: cada una lleva `nombre` y `url` (transmisión directa MP3, AAC o HLS).
 Con una radio encendida, las cámaras quedan en silencio.
+
+## Actualizar la app
+
+En la app: **OK → Buscar actualización de la app**. Si hay una versión nueva, la descarga y abre el instalador.
+La primera vez Android pide permitir que *Chile en Vivo* instale apps (se hace una sola vez).
+Al abrir la app también se revisa sola y avisa arriba a la derecha si hay una versión nueva.

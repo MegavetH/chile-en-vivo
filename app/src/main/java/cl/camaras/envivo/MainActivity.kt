@@ -192,6 +192,7 @@ class MainActivity : Activity() {
             mostrarCamara(prefs.getInt("ultima", 0).coerceIn(0, camaras.size - 1))
         }
         actualizarListaRemota()
+        handler.postDelayed({ buscarActualizacion(manual = false) }, 8000)
     }
 
     override fun onStart() {
@@ -340,7 +341,8 @@ class MainActivity : Activity() {
             "Calidad del video: ${NOMBRES_CALIDAD[OPCIONES_CALIDAD.indexOf(calidad).coerceAtLeast(0)]}",
             "Música: $nombreRadio",
             "Imagen: " + (if (ajuste == "contain") "completa, con bordes" else "llenar la pantalla"),
-            "Actualizar lista de cámaras"
+            "Actualizar lista de cámaras",
+            "Buscar actualización de la app (tienes v1.${Actualizador.versionActual})"
         )
         dialogo()
             .setTitle("Chile en Vivo")
@@ -351,6 +353,7 @@ class MainActivity : Activity() {
                     2 -> elegirRadio()
                     3 -> elegirAjuste()
                     4 -> actualizarListaRemota(avisar = true)
+                    5 -> buscarActualizacion(manual = true)
                 }
             }
             .setNegativeButton("Cerrar", null)
@@ -420,6 +423,69 @@ class MainActivity : Activity() {
             }
             .setOnDismissListener { pantallaCompleta() }
             .show()
+    }
+
+    // ---------------------------------------------------------------- actualización de la app
+
+    private var descargando = false
+
+    private fun buscarActualizacion(manual: Boolean) {
+        if (descargando) return
+        if (manual) mostrarAviso("Buscando actualización…")
+        thread {
+            val nueva = runCatching { Actualizador.buscar() }.getOrNull()
+            handler.post {
+                when {
+                    nueva == null -> if (manual) mostrarAviso("No se pudo revisar si hay actualización")
+                    nueva.numero <= Actualizador.versionActual ->
+                        if (manual) mostrarAviso("Ya tienes la última versión (v1.${Actualizador.versionActual})")
+                    manual -> confirmarActualizacion(nueva)
+                    else -> mostrarAviso("Hay una versión nueva (v1.${nueva.numero}). OK → Buscar actualización")
+                }
+            }
+        }
+    }
+
+    private fun confirmarActualizacion(v: Actualizador.Version) {
+        dialogo()
+            .setTitle("Actualización disponible")
+            .setMessage("Tienes la v1.${Actualizador.versionActual} y está disponible la v1.${v.numero}. ¿Descargarla e instalarla?")
+            .setPositiveButton("Actualizar") { _, _ -> descargarEInstalar(v) }
+            .setNegativeButton("Ahora no", null)
+            .setOnDismissListener { pantallaCompleta() }
+            .show()
+    }
+
+    private fun descargarEInstalar(v: Actualizador.Version) {
+        if (!Actualizador.puedeInstalar(this)) {
+            dialogo()
+                .setTitle("Falta un permiso")
+                .setMessage("Android tiene que permitir que Chile en Vivo instale actualizaciones. En la pantalla que se abrirá, activa el permiso, vuelve con Atrás y elige otra vez «Buscar actualización». Esto se hace una sola vez.")
+                .setPositiveButton("Abrir ajustes") { _, _ -> Actualizador.pedirPermiso(this) }
+                .setNegativeButton("Cancelar", null)
+                .setOnDismissListener { pantallaCompleta() }
+                .show()
+            return
+        }
+        descargando = true
+        mostrarEstado("Descargando actualización… 0%")
+        thread {
+            val archivo = runCatching {
+                Actualizador.descargar(this, v.urlApk) { p ->
+                    handler.post { mostrarEstado("Descargando actualización… $p%") }
+                }
+            }
+            handler.post {
+                descargando = false
+                archivo.onSuccess {
+                    mostrarAviso("Descarga lista. Confirma la instalación.")
+                    runCatching { Actualizador.instalar(this, it) }
+                        .onFailure { mostrarAviso("No se pudo abrir el instalador") }
+                }.onFailure {
+                    mostrarAviso("No se pudo descargar la actualización")
+                }
+            }
+        }
     }
 
     // ---------------------------------------------------------------- radio
