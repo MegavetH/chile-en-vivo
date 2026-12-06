@@ -27,8 +27,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/release/app-release.apk CamarasCasa.apk
+          cp CamarasCasa.apk "CamarasCasa-v1.${{ github.run_number }}.apk"
           gh release delete casa --yes --cleanup-tag || true
-          gh release create casa CamarasCasa.apk --target camaras-casa --latest=false \
+          gh release create casa CamarasCasa.apk "CamarasCasa-v1.${{ github.run_number }}.apk" --target camaras-casa --latest=false \
             --title "Cris Cámaras Casa v1.${{ github.run_number }}" \
             --notes "APK para ver las cámaras del NVR Hikvision en Android TV. Compilado automáticamente."
       - uses: actions/upload-artifact@v4
