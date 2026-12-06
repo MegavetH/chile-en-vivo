@@ -18,26 +18,31 @@ Las versiones nuevas se instalan encima de la anterior con el mismo procedimient
 |---|---|
 | ▶ Derecha | Siguiente cámara |
 | ◀ Izquierda | Cámara anterior |
-| OK / Menú | Elegir cada cuánto cambia (1 min a 1 hora) y actualizar la lista |
+| OK / Menú | Ajustes: cada cuánto cambia (30 s a 1 hora), calidad del video, música y actualizar la lista |
 | Atrás | Salir |
 
-## Agregar o quitar cámaras
+## Agregar o quitar cámaras y radios
 
 Edita `lista/camaras.json` directamente en GitHub. La app descarga la lista al abrirse
-(o con OK → *Actualizar lista*), así que **no hace falta reinstalar**.
+(o con OK → *Actualizar lista de cámaras*), así que **no hace falta reinstalar**.
 
-Cada cámara usa una de estas fuentes:
+Cada cámara usa una de estas fuentes de YouTube:
 
 ```json
 { "nombre": "Lugar", "region": "Región", "youtube": "https://www.youtube.com/watch?v=XXXXXXXXXXX" }
 { "nombre": "Lugar", "region": "Región", "youtube": ["ID1", "ID2"] }
+{ "nombre": "Lugar", "region": "Región", "youtube_canal": "UCxxxxxxxxxxxxxxxxxxxxxx", "titulo": "Reñaca" }
 { "nombre": "Lugar", "region": "Región", "youtube_canal": "UCxxxxxxxxxxxxxxxxxxxxxx" }
-{ "nombre": "Lugar", "region": "Región", "web": "https://pagina-con-video.cl/..." }
 ```
 
 - `youtube`: un video en vivo (ID o enlace). Si pones varios, prueba en orden hasta que uno funcione.
-- `youtube_canal`: muestra lo que ese canal esté transmitiendo en vivo (útil cuando el canal reinicia la transmisión y cambia el ID).
-- `web`: una página con reproductor; la app deja solo el video a pantalla completa.
+- `youtube_canal` + `titulo`: busca en ese canal la transmisión **en vivo** cuyo título contiene esa palabra.
+  Es la forma más estable, porque sigue funcionando aunque el canal reinicie la transmisión y cambie el enlace.
+  También acepta el nombre del canal con @ (por ejemplo `"@MarejadasUV"`).
+- `youtube_canal` solo: muestra lo que ese canal tenga en vivo.
 - `"desactivada": true` oculta una cámara sin borrarla.
 
-Las cámaras que no cargan en ~35 segundos se saltan solas.
+Las cámaras que no cargan en ~35 segundos se saltan solas y la app muestra arriba el motivo.
+
+La sección `radios` es la lista que aparece en *Música*: cada una lleva `nombre` y `url` (transmisión directa MP3, AAC o HLS).
+Con una radio encendida, las cámaras quedan en silencio.

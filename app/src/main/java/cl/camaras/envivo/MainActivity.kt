@@ -15,15 +15,21 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
-import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.annotation.OptIn
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
@@ -31,89 +37,30 @@ import kotlin.concurrent.thread
 class MainActivity : Activity() {
 
     companion object {
-        /** YouTube exige un Referer que identifique a la app (si no, da error 152/153). */
-        private const val REFERER = "https://cl.camaras.envivo/"
-        private const val ESPERA_ARRANQUE_MS = 40_000L
-        private val OPCIONES_MINUTOS = intArrayOf(1, 2, 3, 5, 10, 15, 30, 60)
+        /** Origen con el que se carga el reproductor de YouTube (YouTube exige un Referer válido). */
+        private const val ORIGEN = "https://cl.camaras.envivo/"
+        private const val ESPERA_ARRANQUE_MS = 35_000L
 
-        fun urlEmbed(idVideo: String?, canal: String? = null): String {
-            val base = if (canal != null) "https://www.youtube.com/embed/live_stream?channel=" + canal + "&"
-                       else "https://www.youtube.com/embed/" + idVideo + "?"
-            return base + "autoplay=1&controls=0&rel=0&playsinline=1&iv_load_policy=3&modestbranding=1&fs=0"
-        }
+        private val OPCIONES_SEGUNDOS = intArrayOf(30, 60, 120, 180, 300, 600, 900, 1800, 3600)
+        private val OPCIONES_CALIDAD = arrayOf("auto", "1080", "720", "480")
+        private val NOMBRES_CALIDAD = arrayOf(
+            "Automática (la mejor posible)", "Alta · 1080p", "Media · 720p", "Baja · 480p (ahorra internet)"
+        )
 
-        /**
-         * Se inyecta en cada página: deja solo el video más grande a pantalla completa, le da play,
-         * avisa cuando realmente avanza, detecta errores de YouTube y, si la página tiene el video
-         * dentro de un reproductor de YouTube incrustado, avisa a la app para abrirlo directo.
-         */
-        private const val JS_PANTALLA_COMPLETA = """
-(function(){
-  if (window.__cv) return; window.__cv = 1;
-  var enYT = location.hostname.indexOf('youtube') >= 0;
-  function avisar(fn, v) { try { Android[fn](String(v)); } catch(e) {} }
-  var css = document.createElement('style');
-  css.textContent = 'html,body{background:#000!important;overflow:hidden!important}' +
-    'body *{visibility:hidden!important}' +
-    'video.__cvsel{visibility:visible!important;position:fixed!important;top:0!important;left:0!important;' +
-    'width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;' +
-    'z-index:2147483647!important;background:#000!important;object-fit:contain!important;transform:none!important}';
-  (document.head || document.documentElement).appendChild(css);
-  var ultimo = -1, avances = 0, avisado = false, ticks = 0, salto = false, errorAvisado = false;
-  setInterval(function(){
-    ticks++;
-    if (enYT && !errorAvisado) {
-      var err = document.querySelector('.ytp-error-content-wrap-reason, .ytp-error');
-      var txt = err ? (err.textContent || '').trim() : '';
-      if (txt) { errorAvisado = true; avisar('onError', txt.slice(0, 90)); return; }
-    }
-    if (!enYT && !salto) {
-      var ifs = document.querySelectorAll('iframe');
-      for (var k = 0; k < ifs.length; k++) {
-        var src = ifs[k].src || ifs[k].getAttribute('data-src') || '';
-        var m = src.match(/(?:youtube\.com|youtube-nocookie\.com)\/embed\/([A-Za-z0-9_-]{11})/);
-        if (m) { salto = true; avisar('onYouTube', m[1]); return; }
-      }
-    }
-    var vids = document.querySelectorAll('video'), mejor = null, area = 0;
-    for (var i = 0; i < vids.length; i++) {
-      var v = vids[i];
-      var a = v.classList.contains('__cvsel') ? 1e12 : (v.videoWidth * v.videoHeight || v.clientWidth * v.clientHeight);
-      if (a > area) { area = a; mejor = v; }
-    }
-    if (!mejor) {
-      if (!enYT && !salto && ticks >= 5) {
-        var grande = null, ga = 0, ifs2 = document.querySelectorAll('iframe');
-        for (var q = 0; q < ifs2.length; q++) {
-          var r = ifs2[q].getBoundingClientRect(), aa = r.width * r.height;
-          if (aa > ga && (ifs2[q].src || '').indexOf('http') === 0) { ga = aa; grande = ifs2[q]; }
+        /** Radios por defecto, si la lista no trae ninguna. */
+        private val RADIOS_POR_DEFECTO = listOf(
+            Radio("Concierto (Chile)", "https://playerservices.streamtheworld.com/api/livestream-redirect/CONCIERTOAAC_SC"),
+            Radio("Futuro (Chile)", "https://playerservices.streamtheworld.com/api/livestream-redirect/FUTUROAAC_SC"),
+            Radio("SomaFM Groove Salad (relajada)", "https://ice1.somafm.com/groovesalad-128-mp3"),
+            Radio("SomaFM Drone Zone (ambiental)", "https://ice1.somafm.com/dronezone-128-mp3")
+        )
+
+        fun textoIntervalo(seg: Int): String = when {
+            seg < 60 -> "$seg segundos"
+            seg == 60 -> "1 minuto"
+            seg < 3600 -> "${seg / 60} minutos"
+            else -> "1 hora"
         }
-        if (grande && ga > innerWidth * innerHeight * 0.15) { salto = true; location.href = grande.src; }
-      }
-      return;
-    }
-    if (!mejor.classList.contains('__cvsel')) {
-      for (var j = 0; j < vids.length; j++) vids[j].classList.remove('__cvsel');
-      mejor.classList.add('__cvsel');
-      var p = mejor.parentElement;
-      while (p && p !== document.body) { p.style.transform = 'none'; p.style.filter = 'none'; p = p.parentElement; }
-    }
-    if (mejor.paused) {
-      if (ticks % 3 === 0) {
-        var bs = document.querySelectorAll('.ytp-large-play-button, .vjs-big-play-button, .play-button, [aria-label*="Play"], [aria-label*="Reproducir"]');
-        for (var b = 0; b < bs.length; b++) { try { bs[b].click(); } catch(e) {} }
-      }
-      mejor.muted = false;
-      var pr = mejor.play();
-      if (pr && pr.catch) pr.catch(function(){ mejor.muted = true; mejor.play().catch(function(){}); });
-    }
-    if (!mejor.paused && mejor.currentTime !== ultimo) { avances++; }
-    ultimo = mejor.currentTime;
-    if (avances >= 2 && !avisado) { avisado = true; avisar('onState', 1); }
-    if (avisado && enYT && mejor.ended) { avisar('onState', 0); }
-  }, 1500);
-})();
-"""
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -124,16 +71,31 @@ class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("ajustes", Context.MODE_PRIVATE) }
 
     private var camaras: List<Camara> = emptyList()
+    private var radios: List<Radio> = RADIOS_POR_DEFECTO
     private var indiceCamara = 0
     private var indiceFuente = 0
     private var generacion = 0
     private var reproduciendo = false
     private var fallosSeguidos = 0
-    private var fuenteActual: Fuente? = null
+    private var avisoHasta = 0L
+    private var radio: ExoPlayer? = null
 
-    private var minutosRotacion: Int
-        get() = prefs.getInt("minutos", 5)
-        set(v) { prefs.edit().putInt("minutos", v).apply() }
+    private val plantillaReproductor by lazy {
+        assets.open("player.html").bufferedReader().use { it.readText() }
+    }
+
+    private var segundosRotacion: Int
+        get() = prefs.getInt("segundos", prefs.getInt("minutos", 5) * 60)
+        set(v) { prefs.edit().putInt("segundos", v).apply() }
+
+    private var calidad: String
+        get() = prefs.getString("calidad", "auto") ?: "auto"
+        set(v) { prefs.edit().putString("calidad", v).apply() }
+
+    /** URL de la radio elegida, o vacío si la música está apagada. */
+    private var urlRadio: String
+        get() = prefs.getString("radio", "") ?: ""
+        set(v) { prefs.edit().putString("radio", v).apply() }
 
     // ---------------------------------------------------------------- ciclo de vida
 
@@ -143,7 +105,7 @@ class MainActivity : Activity() {
         construirInterfaz()
         pantallaCompleta()
 
-        camaras = cargarListaLocal()
+        aplicarLista(cargarListaLocal())
         if (camaras.isEmpty()) {
             mostrarEstado("No hay cámaras en la lista")
         } else {
@@ -151,6 +113,16 @@ class MainActivity : Activity() {
             mostrarCamara()
         }
         actualizarListaRemota()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (urlRadio.isNotEmpty()) iniciarRadio()
+    }
+
+    override fun onStop() {
+        detenerRadio()
+        super.onStop()
     }
 
     override fun onResume() {
@@ -166,6 +138,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        detenerRadio()
         web.destroy()
         super.onDestroy()
     }
@@ -185,18 +158,9 @@ class MainActivity : Activity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
-            settings.loadWithOverviewMode = true
-            settings.useWideViewPort = true
             addJavascriptInterface(Puente(), "Android")
-            CookieManager.getInstance().setAcceptCookie(true)
-            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webChromeClient = WebChromeClient()
-            webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView, url: String) {
-                    view.evaluateJavascript(JS_PANTALLA_COMPLETA, null)
-                }
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = false
-            }
+            webViewClient = WebViewClient()
         }
         raiz.addView(web, FrameLayout.LayoutParams(-1, -1))
 
@@ -230,6 +194,12 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setShadowLayer(4f, 0f, 1f, Color.BLACK)
+            val pad = dp(8f).toInt()
+            setPadding(pad * 2, pad, pad * 2, pad)
+            background = GradientDrawable().apply {
+                setColor(Color.argb(120, 0, 0, 0))
+                cornerRadius = dp(8f)
+            }
             visibility = View.GONE
         }
         raiz.addView(txtEstado, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
@@ -257,14 +227,12 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Mensaje temporal en la parte superior (para saber por qué se saltó una cámara). */
-    private var avisoHasta = 0L
-
+    /** Mensaje temporal (por ejemplo, por qué se saltó una cámara). */
     private fun mostrarAviso(texto: String) {
-        avisoHasta = System.currentTimeMillis() + 8000
+        avisoHasta = System.currentTimeMillis() + 7000
         mostrarEstado(texto)
         handler.removeCallbacks(limpiarAviso)
-        handler.postDelayed(limpiarAviso, 8000)
+        handler.postDelayed(limpiarAviso, 7000)
     }
 
     private val limpiarAviso = Runnable { mostrarEstado(if (reproduciendo) null else "Conectando…") }
@@ -272,39 +240,134 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------- control remoto
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action != KeyEvent.ACTION_DOWN) {
-            return when (event.keyCode) {
-                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MENU,
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> true
-                else -> super.dispatchKeyEvent(event)
-            }
-        }
+        val propias = setOf(
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS
+        )
+        if (event.keyCode !in propias) return super.dispatchKeyEvent(event)
+        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return true
         when (event.keyCode) {
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
-            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_NUMPAD_ENTER -> { abrirAjustes(); return true }
-            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_NEXT -> { siguienteCamara(); return true }
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { camaraAnterior(); return true }
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_NEXT -> siguienteCamara()
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> camaraAnterior()
+            else -> abrirAjustes()
         }
-        return super.dispatchKeyEvent(event)
+        return true
     }
 
+    private fun dialogo() = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+
     private fun abrirAjustes() {
-        val etiquetas = OPCIONES_MINUTOS.map { if (it == 1) "Cada 1 minuto" else if (it == 60) "Cada 1 hora" else "Cada $it minutos" }
-            .toTypedArray()
-        val actual = OPCIONES_MINUTOS.indexOf(minutosRotacion).coerceAtLeast(0)
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Cambiar de cámara…")
-            .setSingleChoiceItems(etiquetas, actual) { d, cual ->
-                minutosRotacion = OPCIONES_MINUTOS[cual]
-                d.dismiss()
-                programarRotacion()
-                mostrarEstado("Cambio de cámara: ${etiquetas[cual].lowercase()}")
-                handler.postDelayed({ mostrarEstado(null) }, 4000)
+        val nombreRadio = radios.firstOrNull { it.url == urlRadio }?.nombre ?: "Apagada"
+        val opciones = arrayOf(
+            "Cambiar de cámara cada: ${textoIntervalo(segundosRotacion)}",
+            "Calidad del video: ${NOMBRES_CALIDAD[OPCIONES_CALIDAD.indexOf(calidad).coerceAtLeast(0)]}",
+            "Música: $nombreRadio",
+            "Actualizar lista de cámaras"
+        )
+        dialogo()
+            .setTitle("Chile en Vivo")
+            .setItems(opciones) { _, cual ->
+                when (cual) {
+                    0 -> elegirIntervalo()
+                    1 -> elegirCalidad()
+                    2 -> elegirRadio()
+                    3 -> actualizarListaRemota(avisar = true)
+                }
             }
-            .setNeutralButton("Actualizar lista") { _, _ -> actualizarListaRemota(avisar = true) }
             .setNegativeButton("Cerrar", null)
             .setOnDismissListener { pantallaCompleta() }
             .show()
+    }
+
+    private fun elegirIntervalo() {
+        val etiquetas = OPCIONES_SEGUNDOS.map { "Cada " + textoIntervalo(it) }.toTypedArray()
+        dialogo()
+            .setTitle("Cambiar de cámara…")
+            .setSingleChoiceItems(etiquetas, OPCIONES_SEGUNDOS.indexOf(segundosRotacion)) { d, cual ->
+                segundosRotacion = OPCIONES_SEGUNDOS[cual]
+                d.dismiss()
+                programarRotacion()
+                mostrarAviso(etiquetas[cual])
+            }
+            .setOnDismissListener { pantallaCompleta() }
+            .show()
+    }
+
+    private fun elegirCalidad() {
+        dialogo()
+            .setTitle("Calidad del video")
+            .setSingleChoiceItems(NOMBRES_CALIDAD, OPCIONES_CALIDAD.indexOf(calidad).coerceAtLeast(0)) { d, cual ->
+                calidad = OPCIONES_CALIDAD[cual]
+                d.dismiss()
+                mostrarAviso("Calidad: " + NOMBRES_CALIDAD[cual])
+                if (camaras.isNotEmpty()) cargarFuente() // recarga la cámara actual con la nueva calidad
+            }
+            .setOnDismissListener { pantallaCompleta() }
+            .show()
+    }
+
+    private fun elegirRadio() {
+        val nombres = (listOf("Apagada (sonido de las cámaras)") + radios.map { it.nombre }).toTypedArray()
+        val actual = radios.indexOfFirst { it.url == urlRadio } + 1
+        dialogo()
+            .setTitle("Música")
+            .setSingleChoiceItems(nombres, actual) { d, cual ->
+                d.dismiss()
+                if (cual == 0) {
+                    urlRadio = ""
+                    detenerRadio()
+                    silenciarCamaras(false)
+                    mostrarAviso("Música apagada")
+                } else {
+                    urlRadio = radios[cual - 1].url
+                    iniciarRadio()
+                    mostrarAviso("Música: " + radios[cual - 1].nombre)
+                }
+            }
+            .setOnDismissListener { pantallaCompleta() }
+            .show()
+    }
+
+    // ---------------------------------------------------------------- radio
+
+    @OptIn(UnstableApi::class)
+    private fun iniciarRadio() {
+        detenerRadio()
+        val url = urlRadio
+        if (url.isEmpty()) return
+        val nombre = radios.firstOrNull { it.url == url }?.nombre ?: "la radio"
+        val datos = DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setUserAgent("ChileEnVivo/1.0 (Android TV)")
+            .setConnectTimeoutMs(10_000)
+            .setReadTimeoutMs(15_000)
+        val p = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(datos))
+            .build()
+        p.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                mostrarAviso("No se pudo conectar con $nombre. Reintentando…")
+                handler.postDelayed({
+                    if (radio === p) { p.prepare(); p.play() }
+                }, 15_000)
+            }
+        })
+        p.setMediaItem(MediaItem.fromUri(url))
+        p.volume = 0.8f
+        p.prepare()
+        p.play()
+        radio = p
+        silenciarCamaras(true)
+    }
+
+    private fun detenerRadio() {
+        radio?.release()
+        radio = null
+    }
+
+    private fun silenciarCamaras(silencio: Boolean) {
+        web.evaluateJavascript("if (window.setMute) setMute($silencio);", null)
     }
 
     // ---------------------------------------------------------------- reproducción
@@ -334,54 +397,65 @@ class MainActivity : Activity() {
 
     private fun programarRotacion() {
         handler.removeCallbacks(rotar)
-        handler.postDelayed(rotar, minutosRotacion * 60_000L)
+        handler.postDelayed(rotar, segundosRotacion * 1000L)
     }
 
     private val rotar = Runnable { siguienteCamara() }
 
     private fun cargarFuente() {
         val cam = camaras[indiceCamara]
-        val fuente = cam.fuentes[indiceFuente]
-        fuenteActual = fuente
+        val fuente = cam.fuentes[indiceFuente.coerceIn(0, cam.fuentes.size - 1)]
         reproduciendo = false
         val gen = ++generacion
         if (System.currentTimeMillis() > avisoHasta) mostrarEstado("Conectando…")
 
         when (fuente) {
-            is Fuente.VideoYouTube -> abrirYouTube(urlEmbed(fuente.id))
-            is Fuente.CanalYouTube -> abrirYouTube(urlEmbed(null, fuente.id))
-            is Fuente.Web -> web.loadUrl(fuente.url)
+            is Fuente.VideoYouTube -> cargarReproductor("playVideo('${fuente.id}')")
+            is Fuente.CanalYouTube -> cargarReproductor("playChannel('${fuente.id}')")
+            is Fuente.BusquedaCanal -> thread {
+                val id = BuscadorEnVivo.buscar(fuente.canal, fuente.palabra)
+                handler.post {
+                    if (gen != generacion) return@post
+                    if (id != null) cargarReproductor("playVideo('$id')")
+                    else fuenteFallida("no está transmitiendo ahora")
+                }
+            }
         }
-        vigilar(gen)
-    }
 
-    /** Si en un rato no empieza a reproducirse, probamos la siguiente fuente o cámara. */
-    private fun vigilar(gen: Int) {
+        // Si en un rato no empieza a reproducirse, probamos la siguiente fuente o cámara.
         handler.postDelayed({
             if (gen == generacion && !reproduciendo) fuenteFallida("no respondió a tiempo")
         }, ESPERA_ARRANQUE_MS)
     }
 
-    private fun abrirYouTube(url: String) {
-        web.loadUrl(url, mapOf("Referer" to REFERER))
+    private fun cargarReproductor(llamada: String) {
+        val silencio = urlRadio.isNotEmpty()
+        val config = "<script>window.CFG={mute:$silencio,calidad:'$calidad'};</script>"
+        val html = plantillaReproductor
+            .replace("<head>", "<head>$config")
+            .replace("</body>", "<script>$llamada;</script></body>")
+        web.loadDataWithBaseURL(ORIGEN, html, "text/html", "utf-8", null)
     }
 
     private fun fuenteFallida(motivo: String) {
         val cam = camaras.getOrNull(indiceCamara) ?: return
         generacion++ // invalida avisos pendientes de esta fuente
-        mostrarAviso("Se saltó «" + cam.nombre + "»: " + motivo)
+        (cam.fuentes.getOrNull(indiceFuente) as? Fuente.BusquedaCanal)?.let {
+            BuscadorEnVivo.olvidar(it.canal, it.palabra)
+        }
         if (indiceFuente + 1 < cam.fuentes.size) {
             indiceFuente++
             cargarFuente()
             return
         }
+        mostrarAviso("Se saltó «${cam.nombre}»: $motivo")
         fallosSeguidos++
         if (fallosSeguidos >= camaras.size) {
             // Ninguna cámara responde: probablemente no hay internet. Esperamos y reintentamos.
             fallosSeguidos = 0
             handler.removeCallbacks(rotar)
-            generacion++
             web.loadUrl("about:blank")
+            avisoHasta = System.currentTimeMillis() + 60_000
             mostrarEstado("No se pudo conectar con ninguna cámara. Reintentando en 1 minuto…")
             handler.postDelayed({ siguienteCamara() }, 60_000L)
         } else {
@@ -406,34 +480,40 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun onError(codigo: String) {
-            handler.post { if (!reproduciendo) fuenteFallida(codigo) }
+            val motivo = when (codigo) {
+                "2" -> "dirección inválida"
+                "5" -> "error del reproductor"
+                "100" -> "el video ya no existe"
+                "101", "150" -> "el dueño no permite verla fuera de YouTube"
+                "152", "153" -> "YouTube bloqueó el reproductor"
+                else -> "error $codigo de YouTube"
+            }
+            handler.post { if (!reproduciendo) fuenteFallida(motivo) }
         }
-
-        @JavascriptInterface
-        fun onYouTube(id: String) {
-            handler.post { if (!reproduciendo && fuenteActual is Fuente.Web) abrirYouTube(urlEmbed(id)) }
-        }
-
-        @JavascriptInterface
-        fun onApiReady(valor: String) { /* sin uso */ }
     }
 
     // ---------------------------------------------------------------- lista de cámaras
 
-    private fun cargarListaLocal(): List<Camara> {
+    private fun aplicarLista(lista: Lista) {
+        camaras = lista.camaras
+        radios = lista.radios.ifEmpty { RADIOS_POR_DEFECTO }
+    }
+
+    private fun cargarListaLocal(): Lista {
         prefs.getString("lista_remota", null)?.let { cache ->
-            runCatching { ListaCamaras.parsear(cache) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
+            runCatching { ListaCamaras.parsear(cache) }.getOrNull()
+                ?.takeIf { it.camaras.isNotEmpty() }?.let { return it }
         }
         return runCatching {
             ListaCamaras.parsear(assets.open("camaras.json").bufferedReader().use { it.readText() })
-        }.getOrDefault(emptyList())
+        }.getOrDefault(Lista(emptyList(), RADIOS_POR_DEFECTO))
     }
 
     /** Descarga la lista publicada en GitHub, para poder editarla sin reinstalar la app. */
     private fun actualizarListaRemota(avisar: Boolean = false) {
         val url = BuildConfig.URL_LISTA
         if (url.isBlank()) {
-            if (avisar) mostrarEstado("Esta versión no tiene lista en línea")
+            if (avisar) mostrarAviso("Esta versión no tiene lista en línea")
             return
         }
         thread {
@@ -446,18 +526,18 @@ class MainActivity : Activity() {
             }.getOrNull()
             val nueva = texto?.let { runCatching { ListaCamaras.parsear(it) }.getOrNull() }
             handler.post {
-                if (nueva.isNullOrEmpty()) {
-                    if (avisar) mostrarEstado("No se pudo descargar la lista")
+                if (nueva == null || nueva.camaras.isEmpty()) {
+                    if (avisar) mostrarAviso("No se pudo descargar la lista")
                 } else {
                     prefs.edit().putString("lista_remota", texto).apply()
                     val estabaVacia = camaras.isEmpty()
                     val nombreActual = camaras.getOrNull(indiceCamara)?.nombre
-                    camaras = nueva
-                    indiceCamara = nueva.indexOfFirst { it.nombre == nombreActual }.takeIf { it >= 0 } ?: 0
-                    if (avisar) mostrarEstado("Lista actualizada: ${nueva.size} cámaras")
+                    aplicarLista(nueva)
+                    indiceCamara = nueva.camaras.indexOfFirst { it.nombre == nombreActual }.takeIf { it >= 0 } ?: 0
+                    indiceFuente = 0
+                    if (avisar) mostrarAviso("Lista actualizada: ${nueva.camaras.size} cámaras")
                     if (estabaVacia) mostrarCamara()
                 }
-                if (avisar) handler.postDelayed({ if (reproduciendo) mostrarEstado(null) }, 4000)
             }
         }
     }

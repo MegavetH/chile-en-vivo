@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; padding: 0; background: #000; width: 100%; height: 100%; overflow: hidden; }
+  #caja { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; transform-origin: 0 0; }
+  #caja iframe, #p { width: 100%; height: 100%; border: 0; }
+</style>
+</head>
+<body>
+<div id="caja"><div id="p"></div></div>
+<script>
+  var player = null;
+  var pending = null;
+  var apiReady = false;
+
+  function cfg() { return window.CFG || { mute: false, calidad: 'auto' }; }
+
+  function report(fn, value) {
+    try { if (window.Android) { Android[fn](String(value)); } } catch (e) {}
+  }
+
+  /*
+   * YouTube elige la calidad según el tamaño real del reproductor. Para limitarla,
+   * dibujamos el reproductor más pequeño y lo ampliamos a pantalla completa.
+   */
+  function dimensionar() {
+    var caja = document.getElementById('caja');
+    var W = window.innerWidth, H = window.innerHeight;
+    var h = { '1080': 1080, '720': 720, '480': 480 }[cfg().calidad];
+    if (!h) { caja.style.width = W + 'px'; caja.style.height = H + 'px'; caja.style.transform = 'none'; return; }
+    var dpr = window.devicePixelRatio || 1;
+    var ch = h / dpr, cw = ch * W / H;
+    caja.style.width = cw + 'px';
+    caja.style.height = ch + 'px';
+    caja.style.transform = 'scale(' + (W / cw) + ')';
+  }
+  window.addEventListener('resize', dimensionar);
+
+  function calidadYT() {
+    return { '1080': 'hd1080', '720': 'hd720', '480': 'large' }[cfg().calidad] || 'default';
+  }
+
+  function build(opts) {
+    if (player) { try { player.destroy(); } catch (e) {} player = null; }
+    dimensionar();
+    var vars = {
+      autoplay: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3,
+      modestbranding: 1, rel: 0, playsinline: 1, origin: location.origin
+    };
+    if (cfg().calidad !== 'auto') { vars.vq = calidadYT(); }
+    var videoId = opts.video;
+    if (opts.channel) { videoId = 'live_stream'; vars.channel = opts.channel; }
+    player = new YT.Player('p', {
+      width: '100%', height: '100%', videoId: videoId, playerVars: vars,
+      events: {
+        onReady: function (e) {
+          if (cfg().mute) { e.target.mute(); } else { e.target.unMute(); e.target.setVolume(80); }
+          if (cfg().calidad !== 'auto') { try { e.target.setPlaybackQuality(calidadYT()); } catch (x) {} }
+          e.target.playVideo();
+        },
+        onStateChange: function (e) { report('onState', e.data); },
+        onError: function (e) { report('onError', e.data); }
+      }
+    });
+  }
+
+  function play(opts) {
+    if (apiReady) { build(opts); } else { pending = opts; }
+  }
+  function playVideo(id) { play({ video: id }); }
+  function playChannel(id) { play({ channel: id }); }
+
+  function setMute(m) {
+    if (window.CFG) { window.CFG.mute = m; }
+    if (!player) return;
+    try { if (m) { player.mute(); } else { player.unMute(); player.setVolume(80); } } catch (e) {}
+  }
+
+  function onYouTubeIframeAPIReady() {
+    apiReady = true;
+    if (pending) { var o = pending; pending = null; build(o); }
+  }
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>

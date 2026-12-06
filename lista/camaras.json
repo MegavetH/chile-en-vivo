@@ -1,75 +1,43 @@
 {
-  "_ayuda": "Lista de cámaras. Cada cámara lleva 'nombre', 'region' y UNA fuente: 'youtube' (ID o enlace de un video en vivo; puede ser una lista de varios, se prueban en orden), 'youtube_canal' (ID de canal UC..., muestra lo que esté en vivo en ese canal) o 'web' (página con un reproductor de video). Las cámaras que no cargan se saltan solas.",
+  "_ayuda": "Cada cámara lleva 'nombre', 'region' y su fuente de YouTube: 'youtube' (ID o enlace; puede ser una lista, se prueban en orden), 'youtube_canal' + 'titulo' (busca en ese canal la transmisión EN VIVO cuyo título contiene esa palabra; no se rompe si el canal reinicia la transmisión) o solo 'youtube_canal' (lo que el canal tenga en vivo). Las que no cargan se saltan solas. 'radios' es la lista de música del menú.",
   "camaras": [
-    {
-      "nombre": "La Serena · Faro Monumental",
-      "region": "Región de Coquimbo",
-      "web": "https://www.skylinewebcams.com/webcam/chile/coquimbo/la-serena/la-serena.html"
-    },
-    {
-      "nombre": "Santiago · Skyline oriente",
-      "region": "Región Metropolitana",
-      "youtube_canal": "UCL9TwkqlJCYkgvVuZiV54-g"
-    },
-    {
-      "nombre": "Valparaíso · Vista panorámica",
-      "region": "Región de Valparaíso",
-      "web": "https://www.skylinewebcams.com/webcam/chile/valparaiso/valparaiso/panorama.html"
-    },
-    {
-      "nombre": "Torres del Paine · Río Serrano",
-      "region": "Región de Magallanes",
-      "web": "https://www.skylinewebcams.com/webcam/chile/magallanes-region/torres-del-paine/patagonia.html"
-    },
-    {
-      "nombre": "Santiago · Ñuñoa y la cordillera",
-      "region": "Región Metropolitana",
-      "youtube": ["E9FK3QGdpqE", "rBHhsZHAoCQ", "TyfO9jmC3BA"]
-    },
-    {
-      "nombre": "Viña del Mar · Playa Acapulco",
-      "region": "Región de Valparaíso",
-      "web": "https://www.skylinewebcams.com/webcam/chile/valparaiso/vina-del-mar/playa-acapulco.html"
-    },
-    {
-      "nombre": "Puerto Aysén · Cerro Cordón",
-      "region": "Región de Aysén",
-      "youtube": ["aA543eknXL4"]
-    },
-    {
-      "nombre": "Farellones · Centros de ski",
-      "region": "Región Metropolitana",
-      "youtube": ["mdkUqZzV5i0"]
-    },
-    {
-      "nombre": "Rapa Nui · Moáis",
-      "region": "Isla de Pascua",
-      "web": "https://www.skylinewebcams.com/webcam/chile/valparaiso/easter-island/easter-island.html"
-    },
-    {
-      "nombre": "Valparaíso · El puerto",
-      "region": "Región de Valparaíso",
-      "youtube": ["XN3VvuEJWVA"]
-    },
-    {
-      "nombre": "Punta Arenas · Estrecho de Magallanes",
-      "region": "Región de Magallanes",
-      "web": "https://www.skylinewebcams.com/webcam/chile/magallanes-region/punta-arenas/punta-arenas.html"
-    },
-    {
-      "nombre": "Santiago · Peñalolén, vista sur",
-      "region": "Región Metropolitana",
-      "youtube": ["2arQYhWGF4c"]
-    },
-    {
-      "nombre": "Algarrobo · Playa El Yachting",
-      "region": "Región de Valparaíso",
-      "web": "https://www.skylinewebcams.com/webcam/chile/valparaiso/algarrobo/algarrobo.html"
-    },
-    {
-      "nombre": "Santiago · Sanhattan y Costanera Center",
-      "region": "Región Metropolitana",
-      "youtube": ["UpHOS_enhjI", "Y7m3rAzL5vs"]
-    }
+    { "nombre": "Reñaca", "region": "Viña del Mar · Región de Valparaíso",
+      "youtube_canal": "UCMfVFofrKT5qV71nG-sDBRg", "titulo": "Reñaca" },
+    { "nombre": "Santiago · Skyline oriente", "region": "Región Metropolitana",
+      "youtube_canal": "UCL9TwkqlJCYkgvVuZiV54-g" },
+    { "nombre": "Mejillones", "region": "Región de Antofagasta",
+      "youtube_canal": "UCMfVFofrKT5qV71nG-sDBRg", "titulo": "Mejillones" },
+    { "nombre": "Puerto Aysén · Cerro Cordón", "region": "Región de Aysén",
+      "youtube": ["aA543eknXL4"] },
+    { "nombre": "Pichilemu", "region": "Región de O'Higgins",
+      "youtube_canal": "UCMfVFofrKT5qV71nG-sDBRg", "titulo": "Pichilemu" },
+    { "nombre": "Santiago · Ñuñoa y la cordillera", "region": "Región Metropolitana",
+      "youtube": ["E9FK3QGdpqE", "rBHhsZHAoCQ", "TyfO9jmC3BA"] },
+    { "nombre": "Rapa Nui", "region": "Isla de Pascua",
+      "youtube_canal": "UCMfVFofrKT5qV71nG-sDBRg", "titulo": "Rapa Nui" },
+    { "nombre": "Coquimbo", "region": "Región de Coquimbo",
+      "youtube": ["HgBE7pmboHo"] },
+    { "nombre": "Valparaíso · Playa Las Torpederas", "region": "Región de Valparaíso",
+      "youtube_canal": "UCMfVFofrKT5qV71nG-sDBRg", "titulo": "Torpederas" },
+    { "nombre": "Farellones · Centros de ski", "region": "Región Metropolitana",
+      "youtube": ["mdkUqZzV5i0"] },
+    { "nombre": "Viña del Mar · Playa Acapulco", "region": "Región de Valparaíso",
+      "youtube_canal": "UCMfVFofrKT5qV71nG-sDBRg", "titulo": "Acapulco" },
+    { "nombre": "Valparaíso · El puerto", "region": "Región de Valparaíso",
+      "youtube": ["XN3VvuEJWVA"] },
+    { "nombre": "Viña del Mar · Avenida Perú", "region": "Región de Valparaíso",
+      "youtube_canal": "UCMfVFofrKT5qV71nG-sDBRg", "titulo": "Perú" },
+    { "nombre": "Santiago · Peñalolén, vista sur", "region": "Región Metropolitana",
+      "youtube": ["2arQYhWGF4c"] },
+    { "nombre": "Santiago · Sanhattan y Costanera Center", "region": "Región Metropolitana",
+      "youtube": ["UpHOS_enhjI", "Y7m3rAzL5vs"] }
+  ],
+  "radios": [
+    { "nombre": "Concierto (Chile)", "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/CONCIERTOAAC_SC" },
+    { "nombre": "Futuro (Chile)", "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/FUTUROAAC_SC" },
+    { "nombre": "Pudahuel (Chile)", "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/PUDAHUELAAC_SC" },
+    { "nombre": "Imagina (Chile)", "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/IMAGINAAAC_SC" },
+    { "nombre": "SomaFM Groove Salad · relajada", "url": "https://ice1.somafm.com/groovesalad-128-mp3" },
+    { "nombre": "SomaFM Drone Zone · ambiental", "url": "https://ice1.somafm.com/dronezone-128-mp3" }
   ]
 }
