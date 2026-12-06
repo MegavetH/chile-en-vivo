@@ -21,6 +21,8 @@
       "youtube": ["2bammq8s89w"] },
     { "nombre": "Santiago · Costanera Center", "region": "Región Metropolitana",
       "youtube": ["Oxd6raAA-Ag"] }
+    { "nombre": "Llolleo · Avenida Chile", "region": "Región de Valparaiso",
+      "youtube": ["U9YCYQe-VvE"] }
   ],
   "radios": [
     { "nombre": "Concierto (Chile)", "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/CONCIERTOAAC_SC" },
