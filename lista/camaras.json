@@ -3,6 +3,8 @@
   "camaras": [
     { "nombre": "Volcán Osorno · El Cono", "region": "Región de Los Lagos",
       "youtube": ["ZnY8VXENFDc"] },
+    { "nombre": "Valle Nevado · Centros de Ski", "region": "Región Metropolitana",
+      "youtube": ["uyt8JsITTac"] },
     { "nombre": "Cartagena · Playa Chica", "region": "Región de Valparaiso",
       "youtube": ["obYSVVM7RB0"] },
      { "nombre": "Observatorio - Alma", "region": "Región de Atacama",
