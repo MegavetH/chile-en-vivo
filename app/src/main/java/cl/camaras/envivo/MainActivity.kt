@@ -229,6 +229,7 @@ window.__cvMute = $silencio;
         }
         actualizarListaRemota()
         handler.postDelayed({ buscarActualizacion(manual = false) }, 8000)
+        handler.postDelayed(guardian, 5000)
     }
 
     override fun onStart() {
@@ -615,6 +616,7 @@ window.__cvMute = $silencio;
     /** Muestra una cámara directamente (al abrir la app o al moverse con el control). */
     private fun mostrarCamara(i: Int) {
         if (camaras.isEmpty()) return
+        ultimoCambio = System.currentTimeMillis()
         cambioPendiente = false
         handler.removeCallbacks(rotar) // el tiempo empieza a contar cuando la cámara ya se ve
         reserva.detener()
@@ -666,11 +668,35 @@ window.__cvMute = $silencio;
         reserva.cargar(sig)
     }
 
+    /** Momento del último cambio de cámara visible (lo usa el guardián). */
+    private var ultimoCambio = System.currentTimeMillis()
+
+    /**
+     * Guardián: cada 5 segundos revisa que la rotación no se haya quedado pegada.
+     * - Si la cámara visible lleva bastante más tiempo del elegido, pasa a la siguiente.
+     * - Si la cámara precargada lleva demasiado rato cargando sin avanzar, la da por fallida.
+     */
+    private val guardian = object : Runnable {
+        override fun run() {
+            handler.postDelayed(this, 5000)
+            if (camaras.size < 2) return
+            val ahora = System.currentTimeMillis()
+            if (reserva.cam >= 0 && !reserva.listo && ahora - reserva.inicioCarga > 2 * ESPERA_ARRANQUE_MS + 15_000) {
+                reserva.fallo("no respondió a tiempo")
+            }
+            val limite = segundosRotacion * 1000L + 2 * ESPERA_ARRANQUE_MS + 15_000
+            if (ahora - ultimoCambio > limite) {
+                mostrarCamara(siguiente(activo.cam.coerceAtLeast(0)))
+            }
+        }
+    }
+
     /** Cuenta los cambios, para que una transición vieja no toque una cámara nueva. */
     private var transicion = 0
 
     /** Pasa a primer plano la cámara precargada, con un fundido corto sobre la anterior. */
     private fun intercambiar() {
+        ultimoCambio = System.currentTimeMillis()
         cambioPendiente = false
         val viejo = activo
         activo = reserva
@@ -688,13 +714,16 @@ window.__cvMute = $silencio;
         animarRotulo()
         if (System.currentTimeMillis() > avisoHasta) mostrarEstado(null)
         programarRotacion()
-        activo.web.animate().alpha(1f).setDuration(DURACION_FUNDIDO).withEndAction {
-            // La cámara anterior se suelta recién cuando la nueva terminó de aparecer encima.
-            if (miTransicion != transicion || reserva !== viejo) return@withEndAction
+        activo.web.animate().alpha(1f).setDuration(DURACION_FUNDIDO).start()
+        // La cámara anterior se suelta cuando la nueva ya apareció encima. Se usa un temporizador
+        // (y no el final de la animación, que Android puede cancelar) para que la precarga siempre siga.
+        handler.postDelayed({
+            if (miTransicion != transicion || reserva !== viejo) return@postDelayed
+            activo.web.alpha = 1f
             viejo.web.alpha = 0f
             viejo.detener()
             precargar()
-        }.start()
+        }, DURACION_FUNDIDO + 100)
     }
 
     /** El nombre de la cámara entra deslizándose un poco. */
@@ -753,6 +782,7 @@ window.__cvMute = $silencio;
             reserva.detener()
             mostrarFondo()
             avisoHasta = System.currentTimeMillis() + 60_000
+            ultimoCambio = System.currentTimeMillis() + 60_000 // el guardián espera el reintento
             mostrarEstado("No se pudo conectar con ninguna cámara. Reintentando en 1 minuto…")
             handler.postDelayed({ mostrarCamara(reintento) }, 60_000L)
             return
@@ -803,9 +833,13 @@ window.__cvMute = $silencio;
             }
         }
 
+        /** Cuándo empezó a cargar la cámara actual de este reproductor. */
+        var inicioCarga = 0L
+
         fun cargar(indice: Int) {
             cam = indice
             fuente = 0
+            inicioCarga = System.currentTimeMillis()
             cargarFuente()
         }
 
