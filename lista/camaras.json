@@ -19,8 +19,8 @@
       "youtube": ["mdkUqZzV5i0"] },
     { "nombre": "Volcán Osorno · Base del centro de ski", "region": "Región de Los Lagos",
       "youtube": ["2bammq8s89w"] },
-    { "nombre": "Santiago · Sanhattan y Costanera Center", "region": "Región Metropolitana",
-      "youtube": ["UpHOS_enhjI", "Y7m3rAzL5vs"] }
+    { "nombre": "Santiago · Costanera Center", "region": "Región Metropolitana",
+      "youtube": ["Oxd6raAA-Ag"] }
   ],
   "radios": [
     { "nombre": "Concierto (Chile)", "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/CONCIERTOAAC_SC" },
