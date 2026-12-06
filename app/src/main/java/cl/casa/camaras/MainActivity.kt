@@ -387,7 +387,7 @@ class MainActivity : Activity() {
 
         val scroll = ScrollView(this).apply { addView(caja) }
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Ajustes de Cámaras Casa")
+            .setTitle("Ajustes de Cris Cámaras Casa")
             .setView(scroll)
             .setPositiveButton("Guardar") { _, _ ->
                 prefs.edit()

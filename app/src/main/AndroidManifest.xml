@@ -7,7 +7,7 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <application
-        android:label="Cámaras Casa"
+        android:label="Cris Cámaras Casa"
         android:icon="@mipmap/ic_launcher"
         android:banner="@drawable/banner"
         android:hardwareAccelerated="true"
