@@ -61,10 +61,31 @@
           if (cfg().calidad !== 'auto') { try { e.target.setPlaybackQuality(calidadYT()); } catch (x) {} }
           e.target.playVideo();
         },
-        onStateChange: function (e) { report('onState', e.data); },
+        onStateChange: function (e) { if (e.data === 1) { revisarContenido(); } else { report('onState', e.data); } },
         onError: function (e) { report('onError', e.data); }
       }
     });
+  }
+
+  /*
+   * Un anuncio dura poco (menos de 4 minutos) y una transmisión en vivo no. Mientras haya anuncio,
+   * el reproductor queda en silencio y no avisa a la app que la cámara está lista.
+   */
+  var revisando = null;
+  function revisarContenido() {
+    if (!player || !player.getDuration) { report('onState', 1); return; }
+    var d = 0;
+    try { d = player.getDuration(); } catch (x) {}
+    if (d > 0 && d < 240) {
+      try { player.mute(); } catch (x) {}
+      report('onAnuncio', 1);
+      clearTimeout(revisando);
+      revisando = setTimeout(revisarContenido, 1500);
+      return;
+    }
+    clearTimeout(revisando);
+    try { if (cfg().mute) { player.mute(); } else { player.unMute(); player.setVolume(80); } } catch (x) {}
+    report('onState', 1);
   }
 
   function play(opts) {

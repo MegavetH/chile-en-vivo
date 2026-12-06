@@ -43,7 +43,7 @@ class MainActivity : Activity() {
         private const val ORIGEN = "https://cl.camaras.envivo/"
         private const val UA_ESCRITORIO =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
-        private const val ESPERA_ARRANQUE_MS = 30_000L
+        private const val ESPERA_ARRANQUE_MS = 45_000L
 
         private val OPCIONES_SEGUNDOS = intArrayOf(5, 10, 15, 20, 30, 60)
         private val OPCIONES_CALIDAD = arrayOf("auto", "1080", "720", "480")
@@ -109,6 +109,17 @@ class MainActivity : Activity() {
           }
         }
       }
+    }
+    var reproductorYT = document.getElementById('movie_player');
+    var enAnuncio = !!(reproductorYT && (reproductorYT.classList.contains('ad-showing') || reproductorYT.classList.contains('ad-interrupting')));
+    if (enAnuncio) {
+      // Anuncio: en silencio, se presiona "Omitir" apenas aparezca y no se cuenta como cámara lista.
+      mejor.muted = true;
+      var omitir = document.querySelectorAll('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-container button');
+      for (var k = 0; k < omitir.length; k++) { try { omitir[k].click(); } catch(e) {} }
+      avances = 0; ultimo = -1;
+      if (mejor.paused) { var pa = mejor.play(); if (pa && pa.catch) pa.catch(function(){}); }
+      return;
     }
     var mudo = !!window.__cvMute;
     if (mejor.muted !== mudo && !mejor.__cvForzado) mejor.muted = mudo;
@@ -815,6 +826,12 @@ class MainActivity : Activity() {
                     "0" -> if (slot.cam >= 0) slot.fallo("la transmisión terminó")
                 }
             }
+        }
+
+        /** Hay un anuncio: no hacemos nada, la cámara se marca lista cuando empiece la transmisión. */
+        @JavascriptInterface
+        fun onAnuncio(valor: String) {
+            handler.post { if (slot === activo && !slot.listo) mostrarEstado("Esperando que termine un anuncio…") }
         }
 
         @JavascriptInterface
