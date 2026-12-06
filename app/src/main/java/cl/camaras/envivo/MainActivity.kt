@@ -45,7 +45,7 @@ class MainActivity : Activity() {
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
         private const val ESPERA_ARRANQUE_MS = 30_000L
 
-        private val OPCIONES_SEGUNDOS = intArrayOf(30, 60, 120, 180, 300, 600, 900, 1800, 3600)
+        private val OPCIONES_SEGUNDOS = intArrayOf(5, 10, 15, 20, 30, 60)
         private val OPCIONES_CALIDAD = arrayOf("auto", "1080", "720", "480")
         private val NOMBRES_CALIDAD = arrayOf(
             "Automática (la mejor posible)", "Alta · 1080p", "Media · 720p", "Baja · 480p (ahorra internet)"
@@ -160,7 +160,7 @@ class MainActivity : Activity() {
     }
 
     private var segundosRotacion: Int
-        get() = prefs.getInt("segundos", prefs.getInt("minutos", 5) * 60)
+        get() = prefs.getInt("segundos", 30).let { if (it in OPCIONES_SEGUNDOS) it else 30 }
         set(v) { prefs.edit().putInt("segundos", v).apply() }
 
     private var calidad: String
