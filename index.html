@@ -149,7 +149,9 @@ let chile = [], mundo = [], radios = RADIOS_POR_DEFECTO;
 let camaras = [];
 
 function reparar(t) {
-  return t.replace(/[“”]/g, '"').replace(/\}(\s*)\{/g, "},$1{").replace(/,(\s*)([\]}])/g, "$1$2");
+  return t.replace(/[“”]/g, '"')
+    .replace(/([\[,]\s*)"nombre"/g, '$1{ "nombre"')      // falta la llave { al comienzo de una cámara
+    .replace(/\}(\s*)\{/g, "},$1{").replace(/,(\s*)([\]}])/g, "$1$2");
 }
 function idYouTube(t) {
   t = String(t || "").trim();

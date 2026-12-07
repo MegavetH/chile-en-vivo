@@ -42,6 +42,7 @@ object ListaCamaras {
      */
     fun reparar(json: String): String = json
         .replace('“', '"').replace('”', '"')
+        .replace(Regex("""([\[,]\s*)"nombre""""), "$1{ \"nombre\"")
         .replace(Regex("""\}(\s*)\{"""), "},$1{")
         .replace(Regex(""",(\s*)([\]}])"""), "$1$2")
 
