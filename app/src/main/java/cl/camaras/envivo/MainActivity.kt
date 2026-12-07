@@ -391,7 +391,7 @@ window.__cvMute = $silencio;
         val opciones = listOf<Pair<String, () -> Unit>>(
             (if (mundo) "🇨🇱 Volver a cámaras de Chile · también con ▲" else "🌍 Cámaras del mundo (${camarasMundo.size}) · también con ▲") to { cambiarModo() },
             "🏠 Mi casa (cámaras del NVR) · también con ▼" to { abrirCasa() },
-            (if (mundo) "Cámaras del mundo: ver lista (${camaras.size})" else "Cámaras Chile (${camaras.size})") to { elegirCamara() },
+            (if (mundo) "🌍 Cámaras del mundo: ver lista (${camaras.size})" else "🇨🇱 Cámaras Chile (${camaras.size})") to { elegirCamara() },
             "Cambiar de cámara cada: ${textoIntervalo(segundosRotacion)}" to { elegirIntervalo() },
             "Calidad del video: ${NOMBRES_CALIDAD[OPCIONES_CALIDAD.indexOf(calidad).coerceAtLeast(0)]}" to { elegirCalidad() },
             "Música: $nombreRadio" to { elegirRadio() },
