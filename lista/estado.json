@@ -1,5 +1,5 @@
 {
- "fecha": "2026-12-07 18:20",
+ "fecha": "2026-12-07 18:24",
  "listas": {
   "chile": [
    {
@@ -600,27 +600,22 @@
  },
  "candidatos": [
   {
-   "id": "npCAZJt09UQ",
+   "id": "VYfPdw29IZg",
    "estado": "desconocido",
    "embebible": true,
    "titulo": ""
   },
   {
-   "id": "w3OPOJ_7foQ",
-   "estado": "no_existe",
-   "embebible": null
-  },
-  {
-   "id": "2ufdbrGXqHI",
+   "id": "NRUUMNtulg4",
    "estado": "desconocido",
-   "embebible": false,
+   "embebible": true,
    "titulo": ""
   },
   {
-   "id": "8-OkrSCsYCc",
+   "id": "XIqEAGNclus",
    "estado": "no_en_vivo",
    "embebible": true,
-   "titulo": "EN VIVO | Punta Arenas, Chile | Estrecho de Magallanes | LIVE CAM"
+   "titulo": "FONDEF Marejadas UV || Av. Perú || Viña del Mar || Chile en vivo"
   },
   {
    "id": "EfMhfMtbN2Y",
@@ -629,34 +624,16 @@
    "titulo": "Marejadas UV || Av. Perú || Viña del Mar || Chile en vivo"
   },
   {
-   "id": "6PkdMSv4jJY",
-   "estado": "desconocido",
-   "embebible": true,
-   "titulo": ""
-  },
-  {
-   "id": "UgakTDFKMuM",
-   "estado": "no_en_vivo",
-   "embebible": false,
-   "titulo": "Viña del Mar EN VIVO 🇨🇱 Cámara urbana | Chile Live Webcam"
-  },
-  {
    "id": "vXKn4qUQFMA",
    "estado": "no_en_vivo",
    "embebible": true,
    "titulo": "Ledrium - Luis Thayer Ojeda, Los Leones, Santiago, Chile, Live cam, en vivo, en directo"
   },
   {
-   "id": "lD1nI8WFtp4",
+   "id": "8-OkrSCsYCc",
    "estado": "no_en_vivo",
    "embebible": true,
-   "titulo": "Ledrium - Metro Tobalaba/Los Leones, Av. Providencia, Santiago, Chile, Live cam, en vivo, en directo"
-  },
-  {
-   "id": "Vfq9583ZvIY",
-   "estado": "no_en_vivo",
-   "embebible": true,
-   "titulo": "Ledrium - Metro Tobalaba/Los Leones, Av. Providencia, Santiago, Chile, Live cam, en vivo, en directo"
+   "titulo": "EN VIVO | Punta Arenas, Chile | Estrecho de Magallanes | LIVE CAM"
   }
  ]
 }
