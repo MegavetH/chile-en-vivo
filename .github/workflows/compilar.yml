@@ -3,7 +3,8 @@ name: Compilar APK
 on:
   push:
     branches: [main]
-    paths-ignore: ["lista/**"]   # editar la lista no necesita una app nueva
+    # editar la lista o la versión web no necesita una app nueva
+    paths-ignore: ["lista/**", "web/**", "index.html", "manifest.webmanifest", "sw.js", ".nojekyll", "README.md"]
   workflow_dispatch:
 
 permissions:
