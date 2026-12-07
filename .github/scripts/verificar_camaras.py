@@ -105,6 +105,14 @@ def video(vid):
     return cache[vid]
 
 
+previo = leer("lista/estado.json") or {}
+dias_previos = {}
+for nl, filas in (previo.get("listas") or {}).items():
+    for f in filas:
+        dias_previos[(nl, f.get("nombre"))] = f.get("dias_caida", 1 if f.get("caida") else 0)
+hoy = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-3))).strftime("%Y-%m-%d")
+mismo_dia = str(previo.get("fecha", "")).startswith(hoy)
+
 resultado = {"fecha": datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-3))).strftime("%Y-%m-%d %H:%M"),
              "listas": {}, "candidatos": []}
 for nombre_lista, ruta in (("chile", "lista/camaras.json"), ("mundo", "lista/mundo.json")):
@@ -129,6 +137,11 @@ for nombre_lista, ruta in (("chile", "lista/camaras.json"), ("mundo", "lista/mun
         estados = [f.get("estado") for f in fila["fuentes"]]
         fila["ok"] = "en_vivo" in estados
         fila["caida"] = bool(estados) and all(e in ("no_en_vivo", "no_existe") for e in estados)
+        antes = dias_previos.get((nombre_lista, fila["nombre"]), 0)
+        # Días seguidos caída: en una misma fecha no se suma de nuevo.
+        fila["dias_caida"] = (antes if mismo_dia and antes else antes + 1) if fila["caida"] else 0
+        if c.get("buscar"):
+            fila["buscar"] = c["buscar"]
         filas.append(fila)
     resultado["listas"][nombre_lista] = filas
 
