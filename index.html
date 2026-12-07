@@ -145,7 +145,7 @@ try { bloqueados = new Set(JSON.parse(guardado("bloqueados", "[]"))); } catch (e
 function bloquear(id) { if (!id || bloqueados.has(id)) return; bloqueados.add(id); guardar("bloqueados", JSON.stringify([...bloqueados])); }
 
 /* ============================================================ listas */
-let chile = [], mundo = [], radios = RADIOS_POR_DEFECTO;
+let chile = [], mundo = [], radios = RADIOS_POR_DEFECTO, totalChile = 0, totalMundo = 0;
 let camaras = [];
 
 function reparar(t) {
@@ -176,7 +176,8 @@ function parsear(texto) {
     if (usables.length) cams.push({ nombre: o.nombre || ("Cámara " + (i + 1)), region: o.region || "", fuentes: usables });
   });
   const rs = (raiz.radios || []).filter(r => r && String(r.url || "").startsWith("http"));
-  return { camaras: cams, radios: rs };
+  const total = (raiz.camaras || []).filter(o => o && !o.desactivada).length;
+  return { camaras: cams, radios: rs, total };
 }
 async function bajar(ruta) {
   const r = await fetch(ruta + "?t=" + Date.now(), { cache: "no-store" });
@@ -186,9 +187,9 @@ async function bajar(ruta) {
 async function cargarListas(avisar) {
   try {
     const a = await bajar("lista/camaras.json");
-    chile = a.camaras; if (a.radios.length) radios = a.radios;
+    chile = a.camaras; totalChile = a.total; if (a.radios.length) radios = a.radios;
   } catch (e) { if (avisar) aviso("No se pudo descargar la lista"); }
-  try { mundo = (await bajar("lista/mundo.json")).camaras; } catch (e) {}
+  try { const m = await bajar("lista/mundo.json"); mundo = m.camaras; totalMundo = m.total; } catch (e) {}
   llenarRadios();
 }
 
@@ -408,7 +409,9 @@ audio.addEventListener("error", () => {
 function abrirMenu() {
   $("opModo").textContent = ajustes.mundo ? "🇨🇱 Volver a cámaras de Chile (" + chile.length + ") · también con ▲"
                                           : "🌍 Cámaras del mundo (" + mundo.length + ") · también con ▲";
-  $("opLista").textContent = (ajustes.mundo ? "🌍 Cámaras del mundo: ver lista (" : "🇨🇱 Cámaras Chile (") + camaras.length + ")";
+  const total = ajustes.mundo ? totalMundo : totalChile, ocultas = total - camaras.length;
+  $("opLista").textContent = (ajustes.mundo ? "🌍 Cámaras del mundo: ver lista (" : "🇨🇱 Cámaras Chile (") + camaras.length +
+    (ocultas > 0 ? " de " + total + " · " + ocultas + " solo en YouTube" : "") + ")";
   $("lista").classList.remove("abierta");
   $("selIntervalo").value = ajustes.segundos; $("selCalidad").value = ajustes.calidad;
   $("selRadio").value = ajustes.radio;
