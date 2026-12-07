@@ -1,0 +1,30 @@
+name: Verificar cámaras en vivo
+
+# Todos los días a las 7:00 de Chile (10:00 UTC) y cuando se pide a mano.
+on:
+  schedule:
+    - cron: "0 10 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: verificar-camaras
+  cancel-in-progress: false
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Revisar cada cámara en YouTube
+        run: python3 .github/scripts/verificar_camaras.py
+      - name: Guardar el informe (lista/estado.json)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add lista/estado.json
+          if git diff --cached --quiet; then echo "Sin cambios"; exit 0; fi
+          git commit -m "Informe diario de cámaras"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done
