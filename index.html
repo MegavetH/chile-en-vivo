@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cris · Chile en Vivo</title>
+<meta name="theme-color" content="#1b1838">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="web/favicon.png">
+<link rel="apple-touch-icon" href="web/icono-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cris">
+<style>
+  :root { --fundido: 450ms; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff; }
+  body.inactivo { cursor: none; }
+
+  /* Reproductores: dos capas, una visible y otra precargando la siguiente cámara */
+  .slot { position: fixed; inset: 0; opacity: 0; transition: opacity var(--fundido) ease; background: #000; overflow: hidden; }
+  .slot.visible { opacity: 1; z-index: 2; }
+  .slot.oculto { z-index: 1; }
+  .caja { position: absolute; left: 50%; top: 50%; transform-origin: center center; }
+  .caja iframe { width: 100%; height: 100%; border: 0; display: block; pointer-events: none; }
+
+  /* Pantalla de carga / inicio */
+  #fondo { position: fixed; inset: 0; z-index: 5; background: #1b1838 url("web/fondo.jpg") center/cover no-repeat;
+    transition: opacity 600ms ease; display: flex; align-items: flex-end; justify-content: center; }
+  #fondo.oculto { opacity: 0; pointer-events: none; }
+  #comenzar { margin-bottom: 11vh; font: 600 clamp(18px, 2.2vw, 28px) system-ui, sans-serif; color: #1b1838;
+    background: #fff; border: 0; border-radius: 999px; padding: .75em 2.2em; cursor: pointer;
+    box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+  #comenzar:focus-visible { outline: 4px solid #eb3038; outline-offset: 4px; }
+
+  /* Rótulos */
+  #rotulo { position: fixed; left: 2.2vw; bottom: 3.5vh; z-index: 6; padding: .8em 1.3em; border-radius: 12px;
+    background: rgba(0,0,0,.45); text-shadow: 0 1px 4px #000; transition: opacity 400ms, transform 400ms;
+    max-width: 60vw; }
+  #rotulo.entrando { opacity: 0; transform: translateX(-24px); }
+  #nombre { font-weight: 700; font-size: clamp(16px, 1.9vw, 30px); }
+  #region { font-size: clamp(12px, 1.25vw, 19px); opacity: .88; margin-top: .15em; }
+  #estado { position: fixed; right: 2vw; top: 3vh; z-index: 6; padding: .5em 1em; border-radius: 8px;
+    background: rgba(0,0,0,.5); font-size: clamp(12px, 1.1vw, 17px); display: none; max-width: 50vw; }
+
+  /* Botón de menú y ayuda (aparecen al mover el mouse) */
+  #barra { position: fixed; left: 2vw; top: 3vh; z-index: 6; display: flex; gap: .5em; transition: opacity 300ms; }
+  body.inactivo #barra { opacity: 0; pointer-events: none; }
+  #barra button { background: rgba(0,0,0,.55); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 10px;
+    padding: .55em .9em; font-size: 15px; cursor: pointer; }
+  #barra button:hover { background: rgba(0,0,0,.8); }
+
+  /* Menú */
+  #menu { position: fixed; inset: 0; z-index: 10; display: none; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.45); }
+  #menu.abierto { display: flex; }
+  #panel { width: min(560px, 92vw); max-height: 88vh; overflow: auto; background: #5b77b8; border-radius: 6px;
+    box-shadow: 0 20px 60px rgba(0,0,0,.5); padding: 1.3em 1.5em 1em; }
+  #panel h2 { margin: 0 0 .6em; font-weight: 500; font-size: 22px; }
+  .op { display: flex; align-items: center; justify-content: space-between; gap: 1em; padding: .7em .6em;
+    border-radius: 4px; font-size: 16px; }
+  .op:hover, .op:focus-within { background: rgba(255,255,255,.12); }
+  .op select { font-size: 15px; padding: .3em .4em; border-radius: 6px; border: 0; max-width: 60%; }
+  .op button, .accion { font-size: 15px; padding: .4em .9em; border-radius: 6px; border: 0; cursor: pointer; }
+  .accion { display: block; width: 100%; text-align: left; background: transparent; color: #fff; padding: .7em .6em; font-size: 16px; }
+  .accion:hover, .accion:focus { background: rgba(255,255,255,.12); outline: none; }
+  #lista { max-height: 42vh; overflow: auto; margin: .3em 0 .6em; border-top: 1px solid rgba(255,255,255,.25);
+    border-bottom: 1px solid rgba(255,255,255,.25); display: none; }
+  #lista.abierta { display: block; }
+  #lista button { display: block; width: 100%; text-align: left; background: transparent; color: #fff; border: 0;
+    padding: .5em .8em; font-size: 15px; cursor: pointer; }
+  #lista button:hover, #lista button:focus { background: rgba(255,255,255,.15); outline: none; }
+  #lista button.actual { font-weight: 700; }
+  #lista button.actual::before { content: "● "; color: #eb3038; }
+  .pie { display: flex; justify-content: space-between; align-items: center; margin-top: .6em; font-size: 13px; opacity: .9; }
+  .pie button { background: transparent; color: #bdf; border: 0; font-weight: 700; font-size: 15px; cursor: pointer; }
+</style>
+</head>
+<body>
+
+<div id="slotA" class="slot visible"><div class="caja"></div></div>
+<div id="slotB" class="slot oculto"><div class="caja"></div></div>
+
+<div id="fondo"><button id="comenzar" autofocus>▶ Comenzar</button></div>
+
+<div id="rotulo" class="entrando"><div id="nombre"></div><div id="region"></div></div>
+<div id="estado"></div>
+
+<div id="barra">
+  <button id="btnMenu" title="Menú (Enter o M)">☰ Menú</button>
+  <button id="btnCompleta" title="Pantalla completa (F)">⛶</button>
+</div>
+
+<div id="menu">
+  <div id="panel" role="dialog" aria-label="Menú">
+    <h2>Chile en Vivo</h2>
+    <button class="accion" id="opModo"></button>
+    <button class="accion" id="opLista"></button>
+    <div id="lista"></div>
+    <div class="op"><span>Cambiar de cámara cada</span>
+      <select id="selIntervalo">
+        <option value="5">5 segundos</option><option value="10">10 segundos</option><option value="15">15 segundos</option>
+        <option value="20">20 segundos</option><option value="30">30 segundos</option><option value="60">60 segundos</option>
+      </select></div>
+    <div class="op"><span>Calidad del video</span>
+      <select id="selCalidad">
+        <option value="auto">Automática (la mejor posible)</option><option value="1080">Alta · 1080p</option>
+        <option value="720">Media · 720p</option><option value="480">Baja · 480p</option>
+      </select></div>
+    <div class="op"><span>Música</span><select id="selRadio"></select></div>
+    <button class="accion" id="opCompleta">⛶ Pantalla completa</button>
+    <button class="accion" id="opActualizar">↻ Actualizar lista de cámaras</button>
+    <div class="pie"><span>Teclas: ◀ ▶ cámaras · ▲ Chile/mundo · Enter menú · F pantalla completa</span>
+      <button id="cerrar">CERRAR</button></div>
+  </div>
+</div>
+
+<audio id="radio" preload="none"></audio>
+
+<script>
+"use strict";
+/* ============================================================ ajustes guardados */
+const guardado = (k, d) => { try { const v = localStorage.getItem("cev_" + k); return v === null ? d : v; } catch (e) { return d; } };
+const guardar = (k, v) => { try { localStorage.setItem("cev_" + k, v); } catch (e) {} };
+const ajustes = {
+  get segundos() { const s = +guardado("segundos", 30); return [5,10,15,20,30,60].includes(s) ? s : 30; },
+  set segundos(v) { guardar("segundos", v); },
+  get calidad() { return guardado("calidad", "auto"); }, set calidad(v) { guardar("calidad", v); },
+  get radio() { return guardado("radio", ""); }, set radio(v) { guardar("radio", v); },
+  get mundo() { return guardado("mundo", "0") === "1"; }, set mundo(v) { guardar("mundo", v ? "1" : "0"); },
+};
+
+const RADIOS_POR_DEFECTO = [
+  { nombre: "Concierto (Chile)", url: "https://playerservices.streamtheworld.com/api/livestream-redirect/CONCIERTOAAC_SC" },
+  { nombre: "Futuro (Chile)", url: "https://playerservices.streamtheworld.com/api/livestream-redirect/FUTUROAAC_SC" },
+  { nombre: "SomaFM Groove Salad · relajada", url: "https://ice1.somafm.com/groovesalad-128-mp3" },
+  { nombre: "SomaFM Drone Zone · ambiental", url: "https://ice1.somafm.com/dronezone-128-mp3" },
+];
+const ESPERA_ARRANQUE = 40000;
+
+/* ============================================================ listas */
+let chile = [], mundo = [], radios = RADIOS_POR_DEFECTO;
+let camaras = [];
+
+function reparar(t) {
+  return t.replace(/[“”]/g, '"').replace(/\}(\s*)\{/g, "},$1{").replace(/,(\s*)([\]}])/g, "$1$2");
+}
+function idYouTube(t) {
+  t = String(t || "").trim();
+  if (/^[A-Za-z0-9_-]{11}$/.test(t)) return t;
+  const m = t.match(/(?:v=|youtu\.be\/|\/live\/|\/embed\/|\/shorts\/)([A-Za-z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
+function parsear(texto) {
+  let raiz;
+  try { raiz = JSON.parse(texto); } catch (e) { raiz = JSON.parse(reparar(texto)); }
+  const cams = [];
+  (raiz.camaras || []).forEach((o, i) => {
+    if (!o || o.desactivada) return;
+    const fuentes = [];
+    const canal = String(o.youtube_canal || "").trim(), titulo = String(o.titulo || "").trim();
+    const yt = o.youtube;
+    (Array.isArray(yt) ? yt : yt ? [yt] : []).forEach(v => { const id = idYouTube(v); if (id) fuentes.push({ tipo: "video", id }); });
+    if (canal.startsWith("UC")) fuentes.push({ tipo: "canal", id: canal });         // (con o sin título: lo que esté en vivo)
+    else if (canal && !titulo) { const id = idYouTube(canal); if (id) fuentes.push({ tipo: "video", id }); }
+    if (String(o.web || "").startsWith("http")) fuentes.push({ tipo: "web", url: o.web });
+    if (fuentes.length) cams.push({ nombre: o.nombre || ("Cámara " + (i + 1)), region: o.region || "", fuentes });
+  });
+  const rs = (raiz.radios || []).filter(r => r && String(r.url || "").startsWith("http"));
+  return { camaras: cams, radios: rs };
+}
+async function bajar(ruta) {
+  const r = await fetch(ruta + "?t=" + Date.now(), { cache: "no-store" });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return parsear(await r.text());
+}
+async function cargarListas(avisar) {
+  try {
+    const a = await bajar("lista/camaras.json");
+    chile = a.camaras; if (a.radios.length) radios = a.radios;
+  } catch (e) { if (avisar) aviso("No se pudo descargar la lista"); }
+  try { mundo = (await bajar("lista/mundo.json")).camaras; } catch (e) {}
+  llenarRadios();
+}
+
+/* ============================================================ interfaz */
+const $ = id => document.getElementById(id);
+const fondo = $("fondo"), rotulo = $("rotulo"), estado = $("estado"), menu = $("menu");
+let avisoHasta = 0, timerAviso = null;
+function ponerEstado(t) { if (!t) { estado.style.display = "none"; } else { estado.textContent = t; estado.style.display = "block"; } }
+function aviso(t) {
+  avisoHasta = Date.now() + 7000; ponerEstado(t);
+  clearTimeout(timerAviso); timerAviso = setTimeout(() => ponerEstado(activo && activo.listo ? null : "Conectando…"), 7000);
+}
+function rotular() {
+  const c = camaras[activo.cam]; if (!c) return;
+  $("nombre").textContent = c.nombre; $("region").textContent = c.region;
+  rotulo.classList.add("entrando"); setTimeout(() => rotulo.classList.remove("entrando"), 150);
+  guardar(ajustes.mundo ? "ultima_mundo" : "ultima", activo.cam);
+}
+
+/* Calidad: YouTube elige según el tamaño del reproductor; lo dibujamos más chico y lo ampliamos. */
+function dimensionar(caja) {
+  const W = innerWidth, H = innerHeight, alto = { "1080": 1080, "720": 720, "480": 480 }[ajustes.calidad];
+  let w = W, h = H, escala = 1;
+  if (alto) { const dpr = devicePixelRatio || 1; h = alto / dpr; w = h * W / H; escala = W / w; }
+  caja.style.width = w + "px"; caja.style.height = h + "px";
+  caja.style.transform = `translate(-50%, -50%) scale(${escala})`;
+}
+addEventListener("resize", () => document.querySelectorAll(".caja").forEach(dimensionar));
+
+/* ============================================================ reproductores */
+let apiLista = false; const esperandoApi = [];
+window.onYouTubeIframeAPIReady = () => { apiLista = true; esperandoApi.splice(0).forEach(f => f()); };
+function conApi(f) { if (apiLista) f(); else esperandoApi.push(f); }
+
+class Slot {
+  constructor(el) { this.el = el; this.caja = el.querySelector(".caja"); this.cam = -1; this.listo = false;
+    this.gen = 0; this.fuente = 0; this.player = null; this.silencio = true; this.tipo = null; this.revisando = null; }
+
+  limpiar() {
+    clearTimeout(this.revisando);
+    if (this.player) { try { this.player.destroy(); } catch (e) {} this.player = null; }
+    this.caja.innerHTML = "";
+  }
+  detener() { this.gen++; this.cam = -1; this.listo = false; this.limpiar(); }
+  cargar(i) { this.cam = i; this.fuente = 0; this.inicio = Date.now(); this.cargarFuente(); }
+
+  cargarFuente() {
+    const c = camaras[this.cam]; if (!c) return;
+    const f = c.fuentes[Math.min(this.fuente, c.fuentes.length - 1)];
+    this.listo = false; this.limpiar(); dimensionar(this.caja);
+    const g = ++this.gen; this.tipo = f.tipo;
+    if (f.tipo === "web") {
+      const ifr = document.createElement("iframe");
+      ifr.src = f.url; ifr.allow = "autoplay; fullscreen; encrypted-media";
+      this.caja.appendChild(ifr);
+      // En una página web no podemos saber si el video ya partió: le damos unos segundos.
+      setTimeout(() => { if (g === this.gen) this.empezo(); }, 9000);
+    } else {
+      const div = document.createElement("div"); this.caja.appendChild(div);
+      const vars = { autoplay: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, modestbranding: 1, rel: 0,
+        playsinline: 1, origin: location.origin, mute: this.silencio ? 1 : 0 };
+      if (ajustes.calidad !== "auto") vars.vq = { "1080": "hd1080", "720": "hd720", "480": "large" }[ajustes.calidad];
+      let videoId = f.id; if (f.tipo === "canal") { videoId = "live_stream"; vars.channel = f.id; }
+      conApi(() => {
+        if (g !== this.gen) return;
+        this.player = new YT.Player(div, { width: "100%", height: "100%", videoId, playerVars: vars, events: {
+          onReady: e => { this.aplicarSilencio(); e.target.playVideo(); },
+          onStateChange: e => { if (g !== this.gen) return;
+            if (e.data === 1) this.revisarContenido(g);
+            else if (e.data === 0) this.fallo("la transmisión terminó"); },
+          onError: e => { if (g === this.gen && !this.listo) this.fallo(motivoError(e.data)); },
+        }});
+      });
+    }
+    setTimeout(() => { if (g === this.gen && !this.listo) this.fallo("no respondió a tiempo"); }, ESPERA_ARRANQUE);
+  }
+
+  /* Un anuncio dura poco; una transmisión en vivo no. Mientras haya anuncio no se muestra la cámara. */
+  revisarContenido(g) {
+    if (g !== this.gen || !this.player) return;
+    let d = 0; try { d = this.player.getDuration(); } catch (e) {}
+    if (d > 0 && d < 240) {
+      try { this.player.mute(); } catch (e) {}
+      if (this === activo && !this.listo) ponerEstado("Esperando que termine un anuncio…");
+      this.revisando = setTimeout(() => this.revisarContenido(g), 1500); return;
+    }
+    this.aplicarSilencio(); this.empezo();
+  }
+  aplicarSilencio() {
+    if (!this.player) return;
+    try { if (this.silencio) this.player.mute(); else { this.player.unMute(); this.player.setVolume(80); } } catch (e) {}
+  }
+  silenciar(s) { this.silencio = s; this.aplicarSilencio(); }
+
+  fallo(motivo) {
+    const c = camaras[this.cam]; if (!c) return;
+    this.gen++; this.listo = false;
+    if (this.fuente + 1 < c.fuentes.length) { this.fuente++; this.cargarFuente(); return; }
+    camaraFallida(this, motivo);
+  }
+  empezo() { if (this.listo || this.cam < 0) return; this.listo = true; camaraLista(this); }
+}
+function motivoError(c) {
+  return ({ 2: "dirección inválida", 5: "error del reproductor", 100: "el video ya no existe",
+    101: "el dueño no permite verla fuera de YouTube", 150: "el dueño no permite verla fuera de YouTube",
+    152: "YouTube bloqueó el reproductor", 153: "YouTube bloqueó el reproductor" })[c] || ("error " + c + " de YouTube");
+}
+
+let activo = new Slot($("slotA")), reserva = new Slot($("slotB"));
+let cambioPendiente = false, timerRotar = null, ultimoCambio = Date.now(), fallosSeguidos = 0, transicion = 0;
+const musicaEncendida = () => !!ajustes.radio;
+const siguiente = i => (i + 1) % camaras.length;
+
+function mostrarCamara(i) {
+  if (!camaras.length) return;
+  ultimoCambio = Date.now(); cambioPendiente = false; clearTimeout(timerRotar); transicion++;
+  reserva.detener();
+  activo.el.className = "slot visible"; reserva.el.className = "slot oculto";
+  fondo.classList.remove("oculto"); $("comenzar").style.display = "none";
+  activo.silencio = musicaEncendida();
+  activo.cargar(i); rotular();
+  if (Date.now() > avisoHasta) ponerEstado("Conectando…");
+}
+function programarRotacion() { clearTimeout(timerRotar); timerRotar = setTimeout(rotar, ajustes.segundos * 1000); }
+function rotar() {
+  if (camaras.length < 2) return;
+  if (reserva.listo) intercambiar();
+  else { cambioPendiente = true; if (reserva.cam < 0) precargar(); programarRotacion(); }
+}
+function precargar(desde = activo.cam) {
+  if (camaras.length < 2 || desde < 0) return;
+  const sig = siguiente(desde);
+  if (sig === activo.cam) { reserva.detener(); return; }
+  reserva.silencio = true; reserva.cargar(sig);
+}
+function intercambiar() {
+  ultimoCambio = Date.now(); cambioPendiente = false;
+  const viejo = activo; activo = reserva; reserva = viejo; const t = ++transicion;
+  viejo.silenciar(true);
+  activo.el.className = "slot visible"; viejo.el.className = "slot oculto";
+  activo.silenciar(musicaEncendida());
+  fondo.classList.add("oculto"); rotular();
+  if (Date.now() > avisoHasta) ponerEstado(null);
+  programarRotacion();
+  setTimeout(() => { if (t !== transicion || reserva !== viejo) return; viejo.detener(); precargar(); }, 550);
+}
+function camaraLista(s) {
+  fallosSeguidos = 0;
+  if (s === activo) { fondo.classList.add("oculto"); if (Date.now() > avisoHasta) ponerEstado(null); programarRotacion(); precargar(); }
+  else if (cambioPendiente) intercambiar();
+}
+function camaraFallida(s, motivo) {
+  const c = camaras[s.cam]; if (!c) return;
+  aviso("Se saltó «" + c.nombre + "»: " + motivo);
+  if (s === reserva) { precargar(s.cam); return; }
+  if (++fallosSeguidos >= camaras.length) {
+    fallosSeguidos = 0; const r = siguiente(s.cam);
+    clearTimeout(timerRotar); activo.detener(); reserva.detener();
+    fondo.classList.remove("oculto"); avisoHasta = Date.now() + 60000; ultimoCambio = Date.now() + 60000;
+    ponerEstado("No se pudo conectar con ninguna cámara. Reintentando en 1 minuto…");
+    setTimeout(() => mostrarCamara(r), 60000); return;
+  }
+  const sig = siguiente(s.cam);
+  if (reserva.listo && reserva.cam === sig) intercambiar(); else mostrarCamara(sig);
+}
+/* Guardián: si la rotación se pega, la reanuda. */
+setInterval(() => {
+  if (camaras.length < 2 || activo.cam < 0) return;
+  const ahora = Date.now();
+  if (reserva.cam >= 0 && !reserva.listo && ahora - reserva.inicio > 2 * ESPERA_ARRANQUE + 15000) reserva.fallo("no respondió a tiempo");
+  if (ahora - ultimoCambio > ajustes.segundos * 1000 + 2 * ESPERA_ARRANQUE + 15000) mostrarCamara(siguiente(activo.cam));
+}, 5000);
+
+function siguienteCamara() { if (!camaras.length) return; const s = siguiente(Math.max(0, activo.cam));
+  if (reserva.listo && reserva.cam === s) intercambiar(); else mostrarCamara(s); }
+function camaraAnterior() { if (camaras.length) mostrarCamara((activo.cam - 1 + camaras.length) % camaras.length); }
+
+function usarModo(esMundo, inicio) {
+  ajustes.mundo = esMundo;
+  camaras = esMundo ? mundo : chile;
+  if (!camaras.length) {
+    clearTimeout(timerRotar); activo.detener(); reserva.detener(); fondo.classList.remove("oculto");
+    $("nombre").textContent = esMundo ? "🌍 Cámaras del mundo" : "🇨🇱 Cámaras de Chile"; $("region").textContent = "";
+    ponerEstado("Esta lista todavía no tiene cámaras."); return;
+  }
+  const ultima = +guardado(esMundo ? "ultima_mundo" : "ultima", 0);
+  mostrarCamara(inicio ? Math.min(Math.max(0, ultima), camaras.length - 1) : 0);
+  if (!inicio) aviso(esMundo ? "🌍 Cámaras del mundo" : "🇨🇱 Cámaras de Chile");
+}
+
+/* ============================================================ música */
+const audio = $("radio");
+function llenarRadios() {
+  const sel = $("selRadio"); sel.innerHTML = "";
+  [{ nombre: "Apagada (sonido de las cámaras)", url: "" }, ...radios].forEach(r => {
+    const o = document.createElement("option"); o.value = r.url; o.textContent = r.nombre; sel.appendChild(o); });
+  sel.value = ajustes.radio;
+}
+function ponerMusica() {
+  const url = ajustes.radio;
+  activo.silenciar(!!url);
+  if (!url) { audio.pause(); audio.removeAttribute("src"); audio.load(); return; }
+  if (audio.getAttribute("src") !== url) audio.src = url;
+  audio.volume = 0.8;
+  audio.play().catch(() => aviso("No se pudo iniciar la música"));
+}
+audio.addEventListener("error", () => {
+  if (!ajustes.radio) return;
+  aviso("No se pudo conectar con la radio. Reintentando…");
+  setTimeout(() => { if (ajustes.radio) { audio.load(); audio.play().catch(() => {}); } }, 15000);
+});
+
+/* ============================================================ menú */
+function abrirMenu() {
+  $("opModo").textContent = ajustes.mundo ? "🇨🇱 Volver a cámaras de Chile (" + chile.length + ") · también con ▲"
+                                          : "🌍 Cámaras del mundo (" + mundo.length + ") · también con ▲";
+  $("opLista").textContent = (ajustes.mundo ? "🌍 Cámaras del mundo: ver lista (" : "🇨🇱 Cámaras Chile (") + camaras.length + ")";
+  $("lista").classList.remove("abierta");
+  $("selIntervalo").value = ajustes.segundos; $("selCalidad").value = ajustes.calidad;
+  $("selRadio").value = ajustes.radio;
+  menu.classList.add("abierto"); $("opModo").focus();
+}
+function cerrarMenu() { menu.classList.remove("abierto"); }
+const menuAbierto = () => menu.classList.contains("abierto");
+
+$("opModo").onclick = () => { cerrarMenu(); usarModo(!ajustes.mundo); };
+$("opLista").onclick = () => {
+  const l = $("lista");
+  if (l.classList.toggle("abierta")) {
+    l.innerHTML = "";
+    camaras.forEach((c, i) => { const b = document.createElement("button");
+      b.textContent = c.nombre + (c.region ? "  ·  " + c.region : ""); if (i === activo.cam) b.className = "actual";
+      b.onclick = () => { cerrarMenu(); if (i !== activo.cam) mostrarCamara(i); }; l.appendChild(b); });
+    (l.querySelector(".actual") || l.firstChild)?.focus();
+  }
+};
+$("selIntervalo").onchange = e => { ajustes.segundos = +e.target.value; if (activo.listo) programarRotacion(); aviso("Cada " + e.target.selectedOptions[0].text); };
+$("selCalidad").onchange = e => { ajustes.calidad = e.target.value; if (activo.cam >= 0) mostrarCamara(activo.cam); };
+$("selRadio").onchange = e => { ajustes.radio = e.target.value; ponerMusica(); aviso(e.target.value ? "Música: " + e.target.selectedOptions[0].text : "Música apagada"); };
+$("opActualizar").onclick = async () => { cerrarMenu(); await cargarListas(true);
+  const antes = camaras[activo.cam]?.nombre; camaras = ajustes.mundo ? mundo : chile;
+  const i = camaras.findIndex(c => c.nombre === antes);
+  aviso("Lista actualizada: " + camaras.length + " cámaras");
+  if (i >= 0) { activo.cam = i; reserva.detener(); if (activo.listo) precargar(); } else if (camaras.length) mostrarCamara(0); };
+$("opCompleta").onclick = () => { cerrarMenu(); pantallaCompleta(); };
+$("cerrar").onclick = cerrarMenu;
+menu.addEventListener("click", e => { if (e.target === menu) cerrarMenu(); });
+$("btnMenu").onclick = abrirMenu;
+$("btnCompleta").onclick = pantallaCompleta;
+
+function pantallaCompleta() {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else document.documentElement.requestFullscreen().catch(() => {});
+}
+
+/* ============================================================ teclado y mouse */
+addEventListener("keydown", e => {
+  if (menuAbierto()) {
+    if (e.key === "Escape" || e.key === "Backspace" && e.target.tagName !== "SELECT") { cerrarMenu(); e.preventDefault(); }
+    return;
+  }
+  if (!iniciado) { if (e.key === "Enter" || e.key === " ") { iniciar(); e.preventDefault(); } return; }
+  switch (e.key) {
+    case "ArrowRight": case "MediaTrackNext": siguienteCamara(); break;
+    case "ArrowLeft": case "MediaTrackPrevious": camaraAnterior(); break;
+    case "ArrowUp": usarModo(!ajustes.mundo); break;
+    case "Enter": case "m": case "M": case "ContextMenu": abrirMenu(); break;
+    case "f": case "F": pantallaCompleta(); break;
+    default: return;
+  }
+  e.preventDefault();
+});
+let timerInactivo = null;
+function actividad() { document.body.classList.remove("inactivo"); clearTimeout(timerInactivo);
+  timerInactivo = setTimeout(() => document.body.classList.add("inactivo"), 3000); }
+addEventListener("mousemove", actividad); addEventListener("touchstart", actividad, { passive: true });
+
+/* ============================================================ inicio */
+let iniciado = false;
+async function iniciar() {
+  if (iniciado) return; iniciado = true;
+  $("comenzar").style.display = "none"; actividad();
+  ponerEstado("Cargando cámaras…");
+  await listasListas;
+  if (ajustes.radio) ponerMusica();   // el clic en "Comenzar" permite que suene
+  usarModo(ajustes.mundo, true);
+}
+$("comenzar").onclick = iniciar;
+
+const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(s);
+const listasListas = cargarListas(false);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>

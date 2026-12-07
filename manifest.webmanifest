@@ -1,0 +1,17 @@
+{
+  "name": "Cris · Chile en Vivo",
+  "short_name": "Cris",
+  "description": "Cámaras en vivo de Chile y del mundo, rotando.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1b1838",
+  "theme_color": "#1b1838",
+  "lang": "es-CL",
+  "icons": [
+    { "src": "web/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "web/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "web/icono-192-maskable.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "web/icono-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
