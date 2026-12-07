@@ -1,0 +1,608 @@
+{
+ "fecha": "2026-12-07 18:15",
+ "listas": {
+  "chile": [
+   {
+    "nombre": "Santiago · Canal San Carlos",
+    "fuentes": [
+     {
+      "id": "oONo9xFerDo",
+      "estado": "no_en_vivo",
+      "embebible": true,
+      "titulo": "Ledrium - Canal San Carlos, Santiago, Chile, live cam, en vivo, en directo"
+     }
+    ],
+    "ok": false,
+    "caida": true
+   },
+   {
+    "nombre": "Coquimbo · La Herradura",
+    "fuentes": [
+     {
+      "id": "sYKt3OzAAb0",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Herradura N-E · Webcam en vivo Coquimbo – Bahía y clima 24/7"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "San Antonio · Ramón Barros Luco",
+    "fuentes": [
+     {
+      "id": "lNiNKqLAgkw",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Avenida Barros Luco En Vivo"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Viña del Mar · Av. Perú",
+    "fuentes": [
+     {
+      "id": "pcuIPu9Bf-4",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Marejadas UV || Av. Perú || Viña del Mar || Chile en vivo"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Viña del Mar · Playa Acapulco",
+    "fuentes": [
+     {
+      "id": "BZ2dYK_RxiY",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Marejadas UV || Playa Acapulco || Viña del Mar || Chile en vivo"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "San Antonio · Río Maipo",
+    "fuentes": [
+     {
+      "id": "TFtUniwZs80",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Desembocadura Rio Maipo En Vivo"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Volcán Osorno · El Cono",
+    "fuentes": [
+     {
+      "id": "ZnY8VXENFDc",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Camara VO - Cono VO"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Valparaíso · Las Torpederas",
+    "fuentes": [
+     {
+      "id": "dq65S75-ppM",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Marejadas UV || Playa Las Torpederas || Valparaíso || chile en vivo"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Punta Arenas · Estrecho de Magallanes",
+    "fuentes": [
+     {
+      "id": "Mh2tvK40tv4",
+      "estado": "no_en_vivo",
+      "embebible": true,
+      "titulo": "06/12/2026 - 2/2 - 🔴 LIVE Punta Arenas Chile | Estrecho de Magallanes | Patagonia Live Cam 24/7"
+     }
+    ],
+    "ok": false,
+    "caida": true
+   },
+   {
+    "nombre": "Torres del Paine · Río Serrano",
+    "fuentes": [
+     {
+      "web": "https://www.skylinewebcams.com/es/webcam/chile/magallanes-region/torres-del-paine/patagonia.html",
+      "estado": "desconocido"
+     }
+    ],
+    "ok": false,
+    "caida": false
+   },
+   {
+    "nombre": "Linares - Centro",
+    "fuentes": [
+     {
+      "id": "Bqk0gd8anmY",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Linares Chile, Region de Maule"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "El Quisco - Playa",
+    "fuentes": [
+     {
+      "id": "TObzj--t6L4",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "El Quisco  Playa En Vivo"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Talca - Country Club",
+    "fuentes": [
+     {
+      "id": "_XuPs-R6IE4",
+      "estado": "en_vivo",
+      "embebible": false,
+      "titulo": "Camaras en vivo Country Club , Talca"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Valle Nevado · Centros de Ski",
+    "fuentes": [
+     {
+      "id": "uyt8JsITTac",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Valle Nevado Ski Resort Live - Piscina"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Farellones · El Alemán",
+    "fuentes": [
+     {
+      "id": "XMSj64qslWc",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "El Alemán de Farellones 1 en vivo"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Concepción · San Pedro de la Paz",
+    "fuentes": [
+     {
+      "id": "ObSkuOhIqLU",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "🔴 San Pedro de la Paz en Vivo – Vista panorámica, Concepción, Chile"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Cartagena · Playa Chica",
+    "fuentes": [
+     {
+      "id": "obYSVVM7RB0",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Playa Chica Cartagena En Vivo"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Viña del Mar - Centro",
+    "fuentes": [
+     {
+      "id": "gJ2PGPOcckE",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "🔴#EpicentroCam | CÁMARA EN VIVO DESDE VIÑA DEL MAR"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Valle Nevado · Hotel",
+    "fuentes": [
+     {
+      "id": "tmS73xQ4zVc",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Valle Nevado Ski Resort Live - Hotel Puerta del Sol"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Vallenar · Plaza de Armas",
+    "fuentes": [
+     {
+      "id": "145NS0R_Pxk",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Plaza de Armas, Vallenar"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Curepto - Plaza de Armas",
+    "fuentes": [
+     {
+      "id": "6L9J86CNpn8",
+      "estado": "en_vivo",
+      "embebible": false,
+      "titulo": "🔴 LIVE | Curepto, Maule Region, Chile 🇨🇱 | 24/7 Panoramic Live Camera | Real-Time Views"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Rancagua · Pichilemu",
+    "fuentes": [
+     {
+      "id": "NxvwIihDsXo",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Marejadas UV || Pichilemu || Chile en vivo"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "El Quisco - Caleta",
+    "fuentes": [
+     {
+      "id": "v4GRrUus3cs",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Caleta de pescadores  El Quisco En Vivo"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Observatorio - Alma",
+    "fuentes": [
+     {
+      "id": "BVKRAzTSnB0",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "The Atacama Large Millimeter/submillimeter Array (ALMA) and Starry sky LIVE, Chile"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Santiago · Plaza Italia",
+    "fuentes": [
+     {
+      "id": "MSlsdeg_aXU",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Transmisión en vivo de Vicuña con Alameda"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Antofagasta · Mejillones",
+    "fuentes": [
+     {
+      "id": "CcbPOnfTaAg",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Marejadas UV || Mejillones || Chile en vivo"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Viña del Mar · Reñaca",
+    "fuentes": [
+     {
+      "id": "Km1J2_q87jE",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Marejadas UV || Reñaca || Viña del Mar || Chile en vivo"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "La Serena · El Faro",
+    "fuentes": [
+     {
+      "id": "W0saA8N-cso",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Cámara en Vivo y Directo desde Faro La Serena Chile - Gentileza Municipalidad La Serena"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Valle Nevado · La Gondola",
+    "fuentes": [
+     {
+      "id": "nFhaQUonFJE",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Valle Nevado Ski Resort – La Góndola"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "San Antonio · Puerto",
+    "fuentes": [
+     {
+      "id": "pobB4JkToSo",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Puerto de San Antonio  En Vivo"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Concepción · Centro",
+    "fuentes": [
+     {
+      "id": "RhdmP5017VM",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "CONCECAM - Concepción Centro, Chile - Cámara Ultra HD en vivo y en directo, live cam"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Santiago · Ñuñoa Oriente",
+    "fuentes": [
+     {
+      "id": "_Nrt155MExU",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Cámara en vivo y en directo - Live and direct camera desde Santiago Chile + música chill"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Viña del Mar - Av. Perú",
+    "fuentes": [
+     {
+      "id": "d35YxvePkL4",
+      "estado": "no_en_vivo",
+      "embebible": true,
+      "titulo": "Marejadas UV || Av. Perú || Viña del Mar || Chile en vivo"
+     }
+    ],
+    "ok": false,
+    "caida": true
+   },
+   {
+    "nombre": "La Parva · Centros de Ski",
+    "fuentes": [
+     {
+      "id": "rV6JR-lvNQk",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "La Parva - Placa Comercial en vivo"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Volcán Osorno · Base del Centro de Ski",
+    "fuentes": [
+     {
+      "id": "2bammq8s89w",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Camara VO - Zona Boleterias"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Valparaíso · Centro",
+    "fuentes": [
+     {
+      "id": "5jPpMkg5daM",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Valparaíso, Chile EN VIVO | LIVE CAM"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "La Parva · Manzanito",
+    "fuentes": [
+     {
+      "id": "85IzX2kG90o",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "La Parva - Base Manzanito en vivo"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Valparaíso · Rapa-Nui",
+    "fuentes": [
+     {
+      "id": "Hen0ifw8ucQ",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Marejadas UV || Rapa Nui || Chile en vivo"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Santiago · Costanera Center",
+    "fuentes": [
+     {
+      "id": "Oxd6raAA-Ag",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Ledrium - Costanera Center, Titanium, Sanhattan, Santiago, Chile, live cam, en vivo, en directo"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "La Parva · Andarivel",
+    "fuentes": [
+     {
+      "id": "ebY0tHOjaXM",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "La Parva - Cima Tórtolas en vivo"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Santiago · Los Leones",
+    "fuentes": [
+     {
+      "id": "COu4Z-Y4Jmo",
+      "estado": "no_en_vivo",
+      "embebible": true,
+      "titulo": "Ledrium - Luis Thayer Ojeda, Los Leones, Santiago, Chile, Live cam, en vivo, en directo"
+     }
+    ],
+    "ok": false,
+    "caida": true
+   },
+   {
+    "nombre": "Puerto Williams · Estrecho de Magallanes",
+    "fuentes": [
+     {
+      "id": "bI5Hl8M3OVY",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Puerto Williams, Chile — Ventana al final del mundo — En Directo"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "Llolleo · Avenida Chile",
+    "fuentes": [
+     {
+      "id": "U9YCYQe-VvE",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Avenida Chile Llolleo, En Vivo"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   }
+  ],
+  "mundo": [
+   {
+    "nombre": "Times Square",
+    "fuentes": [
+     {
+      "id": "vYedsV6r2l0",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "EarthCam Live:  Lincoln Harbor (New York City)",
+      "canal": "@EarthCam"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "USA · Leavenwort",
+    "fuentes": [
+     {
+      "id": "TmtVbezZaqg",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "Leavenworth Washington Live Webcam from Kris Kringl!"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   },
+   {
+    "nombre": "EarthCam en vivo",
+    "fuentes": [
+     {
+      "id": "vYedsV6r2l0",
+      "estado": "en_vivo",
+      "embebible": true,
+      "titulo": "EarthCam Live:  Lincoln Harbor (New York City)",
+      "canal": "@EarthCam"
+     }
+    ],
+    "ok": true,
+    "caida": false
+   }
+  ]
+ },
+ "candidatos": []
+}
