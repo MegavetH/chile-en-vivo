@@ -186,7 +186,6 @@ window.__cvMute = $silencio;
     private var radios: List<Radio> = RADIOS_POR_DEFECTO
     private var fallosSeguidos = 0
     private var avisoHasta = 0L
-    private var radio: ExoPlayer? = null
     /** Ya se cumplió el tiempo, pero la siguiente cámara aún no está lista: se cambia apenas lo esté. */
     private var cambioPendiente = false
 
@@ -234,11 +233,13 @@ window.__cvMute = $silencio;
 
     override fun onStart() {
         super.onStart()
-        if (urlRadio.isNotEmpty()) iniciarRadio()
+        RadioApp.alFallar = { mostrarAviso(it) }
+        RadioApp.entrar(this, radios.firstOrNull { it.url == urlRadio }?.nombre ?: "la radio")
+        if (urlRadio.isNotEmpty()) silenciarCamaras(true)
     }
 
     override fun onStop() {
-        detenerRadio()
+        RadioApp.salir()
         // Se detienen las cámaras (por ejemplo, al entrar a "Mi casa") para no gastar internet ni sonar de fondo.
         handler.removeCallbacks(rotar)
         cambioPendiente = false
@@ -267,7 +268,6 @@ window.__cvMute = $silencio;
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        detenerRadio()
         activo.web.destroy(); reserva.web.destroy()
         super.onDestroy()
     }
@@ -391,7 +391,7 @@ window.__cvMute = $silencio;
         val opciones = listOf<Pair<String, () -> Unit>>(
             (if (mundo) "🇨🇱 Volver a cámaras de Chile · también con ▲" else "🌍 Cámaras del mundo (${camarasMundo.size}) · también con ▲") to { cambiarModo() },
             "🏠 Mi casa (cámaras del NVR) · también con ▼" to { abrirCasa() },
-            "Ver cámaras (${camaras.size})" to { elegirCamara() },
+            (if (mundo) "Cámaras del mundo: ver lista (${camaras.size})" else "Cámaras Chile (${camaras.size})") to { elegirCamara() },
             "Cambiar de cámara cada: ${textoIntervalo(segundosRotacion)}" to { elegirIntervalo() },
             "Calidad del video: ${NOMBRES_CALIDAD[OPCIONES_CALIDAD.indexOf(calidad).coerceAtLeast(0)]}" to { elegirCalidad() },
             "Música: $nombreRadio" to { elegirRadio() },
@@ -558,39 +558,15 @@ window.__cvMute = $silencio;
 
     // ---------------------------------------------------------------- radio
 
-    @OptIn(UnstableApi::class)
     private fun iniciarRadio() {
-        detenerRadio()
         val url = urlRadio
         if (url.isEmpty()) return
-        val nombre = radios.firstOrNull { it.url == url }?.nombre ?: "la radio"
-        val datos = DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
-            .setUserAgent("ChileEnVivo/1.0 (Android TV)")
-            .setConnectTimeoutMs(10_000)
-            .setReadTimeoutMs(15_000)
-        val p = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(datos))
-            .build()
-        p.addListener(object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) {
-                mostrarAviso("No se pudo conectar con $nombre. Reintentando…")
-                handler.postDelayed({
-                    if (radio === p) { p.prepare(); p.play() }
-                }, 15_000)
-            }
-        })
-        p.setMediaItem(MediaItem.fromUri(url))
-        p.volume = 0.8f
-        p.prepare()
-        p.play()
-        radio = p
+        RadioApp.cambiar(this, url, radios.firstOrNull { it.url == url }?.nombre ?: "la radio")
         silenciarCamaras(true)
     }
 
     private fun detenerRadio() {
-        radio?.release()
-        radio = null
+        RadioApp.cambiar(this, "", "")
     }
 
     /** Silencia la cámara visible (la de reserva siempre está en silencio). */

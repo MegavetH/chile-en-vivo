@@ -116,6 +116,7 @@ class CasaActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        RadioApp.entrar(this) // la misma música que en Chile y el mundo
         activo = true
         if (configurado()) conectar() else handler.post { abrirAjustes() }
     }
@@ -125,6 +126,7 @@ class CasaActivity : Activity() {
         generacion++
         cerrarCompleto(reanudarMosaico = false)
         visores.forEach { it.detener() }
+        RadioApp.salir()
         super.onStop()
     }
 
@@ -622,7 +624,8 @@ class CasaActivity : Activity() {
             media.setHWDecoderEnabled(true, false)
             media.addOption(":network-caching=" + if (alta) 500 else 600)
             media.addOption(":rtsp-tcp")
-            if (!alta) media.addOption(":no-audio")
+            // Sin audio en el mosaico, ni cuando hay música elegida.
+            if (!alta || RadioApp.urlGuardada(this@CasaActivity).isNotEmpty()) media.addOption(":no-audio")
             p.setMedia(media)
             media.release()
             p.setEventListener(MediaPlayer.EventListener { ev ->
