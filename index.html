@@ -110,6 +110,7 @@
     <div class="op"><span>Música</span><select id="selRadio"></select></div>
     <button class="accion" id="opCompleta">⛶ Pantalla completa</button>
     <button class="accion" id="opActualizar">↻ Actualizar lista de cámaras</button>
+    <button class="accion" id="opBloqueadas"></button>
     <div class="pie"><span>Teclas: ◀ ▶ cámaras · ▲ Chile/mundo · Enter menú · F pantalla completa</span>
       <button id="cerrar">CERRAR</button></div>
   </div>
@@ -138,6 +139,11 @@ const RADIOS_POR_DEFECTO = [
 ];
 const ESPERA_ARRANQUE = 40000;
 
+/* Videos cuyo dueño no permite verlos fuera de YouTube: en la web se recuerdan y se saltan. */
+let bloqueados = new Set();
+try { bloqueados = new Set(JSON.parse(guardado("bloqueados", "[]"))); } catch (e) {}
+function bloquear(id) { if (!id || bloqueados.has(id)) return; bloqueados.add(id); guardar("bloqueados", JSON.stringify([...bloqueados])); }
+
 /* ============================================================ listas */
 let chile = [], mundo = [], radios = RADIOS_POR_DEFECTO;
 let camaras = [];
@@ -164,7 +170,8 @@ function parsear(texto) {
     if (canal.startsWith("UC")) fuentes.push({ tipo: "canal", id: canal });         // (con o sin título: lo que esté en vivo)
     else if (canal && !titulo) { const id = idYouTube(canal); if (id) fuentes.push({ tipo: "video", id }); }
     if (String(o.web || "").startsWith("http")) fuentes.push({ tipo: "web", url: o.web });
-    if (fuentes.length) cams.push({ nombre: o.nombre || ("Cámara " + (i + 1)), region: o.region || "", fuentes });
+    const usables = fuentes.filter(f => !(f.tipo === "video" && bloqueados.has(f.id)));
+    if (usables.length) cams.push({ nombre: o.nombre || ("Cámara " + (i + 1)), region: o.region || "", fuentes: usables });
   });
   const rs = (raiz.radios || []).filter(r => r && String(r.url || "").startsWith("http"));
   return { camaras: cams, radios: rs };
@@ -250,7 +257,9 @@ class Slot {
           onStateChange: e => { if (g !== this.gen) return;
             if (e.data === 1) this.revisarContenido(g);
             else if (e.data === 0) this.fallo("la transmisión terminó"); },
-          onError: e => { if (g === this.gen && !this.listo) this.fallo(motivoError(e.data)); },
+          onError: e => { if (g !== this.gen || this.listo) return;
+            if ((e.data === 101 || e.data === 150) && f.tipo === "video") bloquear(f.id);
+            this.fallo(motivoError(e.data)); },
         }});
       });
     }
@@ -284,7 +293,8 @@ class Slot {
 }
 function motivoError(c) {
   return ({ 2: "dirección inválida", 5: "error del reproductor", 100: "el video ya no existe",
-    101: "el dueño no permite verla fuera de YouTube", 150: "el dueño no permite verla fuera de YouTube",
+    101: "solo se puede ver en YouTube o en la Shield (no se volverá a intentar aquí)",
+    150: "solo se puede ver en YouTube o en la Shield (no se volverá a intentar aquí)",
     152: "YouTube bloqueó el reproductor", 153: "YouTube bloqueó el reproductor" })[c] || ("error " + c + " de YouTube");
 }
 
@@ -400,6 +410,8 @@ function abrirMenu() {
   $("lista").classList.remove("abierta");
   $("selIntervalo").value = ajustes.segundos; $("selCalidad").value = ajustes.calidad;
   $("selRadio").value = ajustes.radio;
+  $("opBloqueadas").textContent = "🚫 Ocultas en la web (solo se ven en YouTube): " + bloqueados.size + " · reintentar";
+  $("opBloqueadas").style.display = bloqueados.size ? "block" : "none";
   menu.classList.add("abierto"); $("opModo").focus();
 }
 function cerrarMenu() { menu.classList.remove("abierto"); }
@@ -425,6 +437,7 @@ $("opActualizar").onclick = async () => { cerrarMenu(); await cargarListas(true)
   aviso("Lista actualizada: " + camaras.length + " cámaras");
   if (i >= 0) { activo.cam = i; reserva.detener(); if (activo.listo) precargar(); } else if (camaras.length) mostrarCamara(0); };
 $("opCompleta").onclick = () => { cerrarMenu(); pantallaCompleta(); };
+$("opBloqueadas").onclick = () => { bloqueados.clear(); guardar("bloqueados", "[]"); $("opActualizar").onclick(); };
 $("cerrar").onclick = cerrarMenu;
 menu.addEventListener("click", e => { if (e.target === menu) cerrarMenu(); });
 $("btnMenu").onclick = abrirMenu;
